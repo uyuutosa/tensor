@@ -115,7 +115,16 @@ TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
     CHECK(r[1] == doctest::Approx(1.0));
     auto s = R"(s_i = 0.5 \cdot a_i)"_tex(bind<"a">(a));
     CHECK(s[2] == doctest::Approx(4.5));
+    // GELU, tanh approximation (Hendrycks & Gimpel 2016).
+    auto g = R"(g_i = 0.5 a_i (1 + \tanh{0.7978845608 (a_i + 0.044715 a_i a_i a_i)}))"_tex(bind<"a">(a));
+    CHECK(g[0] == doctest::Approx(0.841192).epsilon(1e-5));
 }
+
+// Unsupported LaTeX operators are rejected, not misread as variables.
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \max_{k} x_{i,k})").error == tensor::tex::ct::Error::Syntax);
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{i} x_{i})").ok());  // Greek letters are names
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{i} x_{i})").vars[0].view() == "sigma");
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{j} x_{i})").error == tensor::tex::ct::Error::LhsRhsMismatch);
 
 TEST_CASE("ct: agrees with the runtime tex::Evaluator where both apply") {
     TypedTensor<double, "i", "j"> a{{2, 3}, iota(6)};

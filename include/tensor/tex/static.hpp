@@ -33,7 +33,7 @@
 //   unary    := '-' unary | '\sum' sub term | factor
 //   factor   := '(' expr ')' | '{' expr '}' | '\left(' expr '\right)'
 //             | '\frac' '{' expr '}' '{' expr '}'
-//             | ('\exp'|'\log'|'\sqrt') (group | factor)
+//             | ('\exp'|'\log'|'\sqrt'|'\tanh'|'\sin'|'\cos') (group | factor)
 //             | number | indexed
 //   indexed  := name sub?
 //   name     := letter | '\' greek-or-macro | ('\mathrm'|'\mathbf'|'\text'|'\operatorname') '{' word '}'
@@ -137,7 +137,7 @@ struct IndexSet {
     return r;
 }
 
-enum class Kind : unsigned char { Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt };
+enum class Kind : unsigned char { Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt, Tanh, Sin, Cos };
 
 struct Node {
     Kind kind = Kind::Num;
@@ -417,6 +417,9 @@ private:
         if (eat_cmd("\\exp")) return unary_fn(Kind::Exp);
         if (eat_cmd("\\log")) return unary_fn(Kind::Log);
         if (eat_cmd("\\sqrt")) return unary_fn(Kind::Sqrt);
+        if (eat_cmd("\\tanh")) return unary_fn(Kind::Tanh);
+        if (eat_cmd("\\sin")) return unary_fn(Kind::Sin);
+        if (eat_cmd("\\cos")) return unary_fn(Kind::Cos);
         if (is_digit(c)) return parse_number();
         return parse_indexed();
     }
@@ -463,12 +466,24 @@ private:
         return true;
     }
 
+    // LaTeX command names are letters only (`\alpha_i` is \alpha then _i).
+    constexpr bool parse_cmd(Name& out) noexcept {
+        if (!is_alpha(peek())) return false;
+        while (is_alpha(peek())) {
+            if (!out.push(s_[p_++])) {
+                if (!failed()) eq_.error = Error::Capacity;
+                return false;
+            }
+        }
+        return true;
+    }
+
     constexpr bool parse_name(Name& out) noexcept {
         skip_ws();
         if (peek() == '\\') {
             ++p_;
             Name cmd{};
-            if (!parse_word(cmd)) return false;
+            if (!parse_cmd(cmd)) return false;
             std::string_view v = cmd.view();
             if (v == "mathrm" || v == "mathbf" || v == "text" || v == "operatorname" ||
                 v == "mathit" || v == "boldsymbol") {
@@ -476,9 +491,15 @@ private:
                 if (!parse_word(out)) return false;
                 return eat('}');
             }
-            if (v == "sum" || v == "frac" || v == "left" || v == "right" || v == "cdot" ||
-                v == "times" || v == "exp" || v == "log" || v == "sqrt") {
-                return false;  // reserved command in a name position
+            // Reserved commands, and LaTeX operators whose semantics are not
+            // supported (\max, \arg, ...): rejected rather than silently read
+            // as a variable named "max" multiplied by its argument.
+            constexpr std::string_view reserved[] = {
+                "sum", "frac", "left", "right", "cdot", "times", "exp", "log", "sqrt", "tanh", "sin",
+                "cos", "max", "min", "sup", "inf", "arg", "argmax", "argmin", "lim", "det", "ln",
+                "prod", "int", "softmax"};
+            for (auto r : reserved) {
+                if (v == r) return false;
             }
             out = cmd;  // Greek letters and other single macros: \alpha -> "alpha"
             return true;
@@ -531,7 +552,7 @@ private:
             if (c == '\\') {
                 ++p_;
                 Name cmd{};
-                if (!parse_word(cmd)) return false;
+                if (!parse_cmd(cmd)) return false;
                 std::string_view v = cmd.view();
                 if (v == "mathsf" || v == "mathrm" || v == "text" || v == "name" ||
                     v == "mathit" || v == "textsf") {
@@ -604,6 +625,9 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
         case Kind::Exp:
         case Kind::Log:
         case Kind::Sqrt:
+        case Kind::Tanh:
+        case Kind::Sin:
+        case Kind::Cos:
             if (!analyze_node(eq, n.a)) return false;
             n.free = eq.nodes[n.a].free;
             return true;
@@ -990,6 +1014,9 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         case Kind::Exp: return unary([](T v) { return static_cast<T>(std::exp(v)); });
         case Kind::Log: return unary([](T v) { return static_cast<T>(std::log(v)); });
         case Kind::Sqrt: return unary([](T v) { return static_cast<T>(std::sqrt(v)); });
+        case Kind::Tanh: return unary([](T v) { return static_cast<T>(std::tanh(v)); });
+        case Kind::Sin: return unary([](T v) { return static_cast<T>(std::sin(v)); });
+        case Kind::Cos: return unary([](T v) { return static_cast<T>(std::cos(v)); });
         case Kind::Add:
             return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
                                     [](T x, T y) { return x + y; });
