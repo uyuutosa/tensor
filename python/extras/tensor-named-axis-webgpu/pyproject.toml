@@ -85,7 +85,7 @@ test-command = 'python -c "import tensor; assert \"webgpu\" in tensor.list_avail
 # vcpkg with the maintainer-overridden baseline that includes
 # `dawn` and installs `dawn[core,vulkan]` before the wheel build.
 before-all = "echo 'Dawn vcpkg port bootstrap is handled in cibuildwheel.yml before this hook'"
-manylinux-x86_64-image = "manylinux2014"
+manylinux-x86_64-image = "manylinux_2_28"
 
 [tool.cibuildwheel.macos]
 # macOS Dawn via Homebrew is unreliable; the workflow installs Dawn
