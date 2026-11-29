@@ -161,7 +161,7 @@ here. We discuss each lineage, its frontier, and the precise difference.
 \centering\footnotesize
 \setlength{\tabcolsep}{3.5pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l l l l c c c@{}}
+\begin{tabular}{@{}>{\raggedright}p{0.25\textwidth} l >{\raggedright}p{0.13\textwidth} >{\raggedright}p{0.11\textwidth} >{\centering}p{0.08\textwidth} >{\centering}p{0.12\textwidth} >{\centering\arraybackslash}p{0.12\textwidth}@{}}
 \toprule
 \textbf{System} & \textbf{Host} & \textbf{Axes by} & \textbf{Checked when} &
 \textbf{Explicit $\sum$} & \textbf{Subscripts vs.\ declared axes} & \textbf{Source is paper notation} \\
@@ -311,24 +311,22 @@ properties of the equation; C5 and C6 relate it to its arguments.
 
 \begin{figure}[t]
 \centering
-\resizebox{\columnwidth}{!}{%
-\begin{tikzpicture}[font=\scriptsize\sffamily, node distance=2.6mm and 3mm,
-  box/.style={draw, rounded corners=2pt, align=center, fill=gray!6, minimum height=6.5mm},
-  key/.style={draw, rounded corners=2pt, align=center, fill=orange!12, minimum height=6.5mm, font=\scriptsize\sffamily\bfseries}]
-\node[box] (lit) {\code{R"(\ldots)"\_tex}\\ literal-operator template};
-\node[box, right=8mm of lit] (str) {run-time string\\ \code{evaluate\_dynamic}};
-\node[key, below=5mm of $(lit)!0.5!(str)$] (an) {\code{constexpr analyze()}: parse + C1--C4, C7};
-\node[box, below=5mm of lit] (ct) {compile time:\\ C5, C6 vs.\ \code{TypedTensor} labels;\\ result type from LHS};
-\node[box, below=5mm of str] (rt) {run time:\\ C5, C6 vs.\ \code{DynamicTensor} labels;\\ \code{std::invalid\_argument}};
-\path (ct.north) ++(0,-0.1) coordinate (ctn);
-\node[box, below=4mm of $(ct)!0.5!(rt)$, yshift=-6mm] (ev) {evaluation by axis name (shared engine)};
-\draw[-{Latex[length=1.5mm]}] (lit) -- (an);
-\draw[-{Latex[length=1.5mm]}] (str) -- (an);
-\draw[-{Latex[length=1.5mm]}] (an) -- (ct);
-\draw[-{Latex[length=1.5mm]}] (an) -- (rt);
-\draw[-{Latex[length=1.5mm]}] (ct) -- (ev);
-\draw[-{Latex[length=1.5mm]}] (rt) -- (ev);
-\end{tikzpicture}}
+\begin{tikzpicture}[font=\scriptsize\sffamily,
+  box/.style={draw, rounded corners=2pt, align=center, fill=gray!6, text width=34mm, minimum height=7mm},
+  key/.style={draw, rounded corners=2pt, align=center, fill=orange!12, text width=72mm, minimum height=6mm, font=\scriptsize\sffamily\bfseries}]
+\node[box] (lit) at (-19mm,0) {\code{R"(\ldots)"\_tex}\\ literal-operator template};
+\node[box] (str) at (19mm,0) {run-time string\\ \code{evaluate\_dynamic}};
+\node[key] (an) at (0,-13mm) {\code{constexpr analyze()}: parse; C1--C4, C7};
+\node[box] (ct) at (-19mm,-27mm) {compile time: C5, C6 vs.\ \code{TypedTensor} labels; result type from LHS};
+\node[box] (rt) at (19mm,-27mm) {run time: C5, C6 vs.\ \code{DynamicTensor} labels; throws on error};
+\node[key, fill=gray!6, font=\scriptsize\sffamily] (ev) at (0,-41mm) {evaluation by axis name (shared engine)};
+\draw[-{Latex[length=1.5mm]}] (lit) -- (lit |- an.north);
+\draw[-{Latex[length=1.5mm]}] (str) -- (str |- an.north);
+\draw[-{Latex[length=1.5mm]}] (ct |- an.south) -- (ct);
+\draw[-{Latex[length=1.5mm]}] (rt |- an.south) -- (rt);
+\draw[-{Latex[length=1.5mm]}] (ct) -- (ct |- ev.north);
+\draw[-{Latex[length=1.5mm]}] (rt) -- (rt |- ev.north);
+\end{tikzpicture}
 \caption{One analyzer, two binding times.}
 \label{fig:pipeline}
 \end{figure}
