@@ -132,6 +132,9 @@ jobs:
 
       - name: Install Eigen3 (Windows host, vcpkg)
         if: matrix.backend == 'eigen' && runner.os == 'Windows'
+        # Outside the checkout: the repo's vcpkg.json would put vcpkg in
+        # manifest mode, which refuses a named package.
+        working-directory: ${{ runner.temp }}
         run: vcpkg install eigen3:x64-windows
 
       - name: Verify Dawn system deps (macOS / webgpu)
