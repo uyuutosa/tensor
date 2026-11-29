@@ -158,6 +158,12 @@ def main(argv: List[str] | None = None) -> int:
         help="emit compile-time checked equations (tensor::tex::ct) with #line directives",
     )
     parser.add_argument(
+        "--program",
+        action="store_true",
+        help="emit a whole C++ program that runs the document: its conditions "
+             "(data files, initial values, iterations) and its equations",
+    )
+    parser.add_argument(
         "--namespace",
         default="tensor::tex::literals",
         help="C++ namespace whose `_tex` UDL is brought in via `using namespace`",
@@ -178,8 +184,20 @@ def main(argv: List[str] | None = None) -> int:
     if not formulas:
         print("warning: no Formula insets found", file=sys.stderr)
 
-    snippet = (emit_checked_cpp(formulas, args.input.name) if args.checked
-               else emit_cpp(formulas, args.namespace))
+    if args.program:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from lyx_program import DocumentError, emit_program
+
+        try:
+            snippet = emit_program(formulas, args.input.name)
+        except DocumentError as e:
+            print(f"{args.input.name}: {e}" if not str(e).startswith(args.input.name) else str(e),
+                  file=sys.stderr)
+            return 1
+    elif args.checked:
+        snippet = emit_checked_cpp(formulas, args.input.name)
+    else:
+        snippet = emit_cpp(formulas, args.namespace)
     if args.output:
         args.output.write_text(snippet)
     else:

@@ -101,10 +101,14 @@ public:
         auto describe = [&] {
             std::string have;
             for (std::size_t i = 0; i < shape.rank(); ++i) {
-                have += (i ? "," : "") + std::string(shape[i].label);
+                if (i) have += ',';  // appended piecewise: GCC 12 -Wrestrict false positive on "x" + string&&
+                have += shape[i].label;
             }
             std::string exp;
-            for (std::size_t i = 0; i < R; ++i) exp += (i ? "," : "") + std::string(want[i]);
+            for (std::size_t i = 0; i < R; ++i) {
+                if (i) exp += ',';
+                exp += want[i];
+            }
             return "TypedTensor::from_dynamic: runtime labels {" + have +
                    "} do not match the static labels {" + exp + "}";
         };

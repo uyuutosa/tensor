@@ -50,6 +50,37 @@ notes.lyx:92:28:   in 'constexpr' expansion of 'operator""_tex<"s = \sum_i {a_i 
 Formulas without `=` are listed as comments. The default (unchecked) output is
 unchanged.
 
+## Run a document (`--program`)
+
+A document can also be run. Write the conditions the way a paper writes an
+algorithm, in math insets next to the equations:
+
+| In the document | Meaning |
+| --- | --- |
+| `X_{n,f} \leftarrow \text{iris\_X.csv}` | read `X` from a CSV file next to the document; the subscript names its axes |
+| `W_{f,c} \leftarrow 0`, `\eta \leftarrow 0.1` | an initial value; each axis takes its extent from the data with the same label |
+| `t = 1, \ldots, 500` | iterate the statements that follow, up to the last update, 500 times |
+| `z_{n,c} = \sum_{f} X_{n,f} W_{f,c} + b_{c}` | a definition, checked by the compiler |
+| `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
+
+```bash
+python lyx-export/lyx_to_tex.py paper.lyx --program --output paper.cpp
+g++ -std=c++20 -O2 -Iinclude paper.cpp -o paper
+(cd <directory of paper.lyx> && /path/to/paper results)
+```
+
+The program prints every scalar it computes (`L = 0.0723713`) and writes the
+other tensors to `results/<name>.csv`. An index error in any equation stops the
+compile at the formula's line in the LyX file, as with `--checked`; a missing
+file or an axis whose extent disagrees between two data files stops the run
+with the line of the condition. Other formulas are prose and are ignored.
+
+[`fixtures/program/softmax_regression.lyx`](./fixtures/program/softmax_regression.lyx)
+is a complete example (softmax regression by gradient descent on six points);
+CI runs it and compares the loss with the value computed by numpy.
+The runtime support (`load_csv`, `fill`, `report`) is
+[`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
+
 ## Use it as a LyX plugin (recommended)
 
 The CLI works standalone, but the natural integration is to register `lyx_to_tex.py` as a LyX **export converter** so the user gets a **File → Export → Tensor C++** menu entry. See [`LYX_PLUGIN.md`](./LYX_PLUGIN.md) for the full instructions. One-shot helper:
