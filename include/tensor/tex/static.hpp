@@ -1,0 +1,1176 @@
+// tensor::tex::ct — "the equation is the type".
+//
+// A LaTeX equation written in named-tensor notation, e.g.
+//
+//     using namespace tensor::tex::ct::literals;
+//     constexpr auto loss = R"(l_{b} = \sum_{c} x_{b,c})"_tex;
+//     TypedTensor<double, "b"> l = loss(bind<"x">(x));
+//
+// is parsed by a constexpr parser. Through the literal-operator template the
+// parse and the index analysis run inside the C++ compiler, so an equation
+// whose indices are inconsistent does not compile. Binding the equation to
+// TypedTensor values additionally checks, at compile time, that every
+// variable's subscript set equals the axis-label set declared in the C++ type
+// of the tensor bound to it, and the result type's labels are inferred from
+// the left-hand side.
+//
+// The same parser and analyzer are ordinary constexpr functions, so they also
+// run at run time for equations held in runtime strings and bound to
+// DynamicTensor values (`evaluate_dynamic`). One checker, two binding times.
+//
+// Semantics (named-tensor notation, Chiang, Rush & Barak, TMLR 2023):
+//   * indices are axis NAMES; operands are matched by name, not position;
+//   * +, -, juxtaposition / \cdot / * / \times, / and \frac broadcast over
+//     the union of the operands' index names;
+//   * summation is explicit: \sum_{k} removes k. A repeated index WITHOUT
+//     \sum is elementwise (no implicit Einstein summation);
+//   * the result's axes are ordered as written in the left-hand subscript.
+//
+// Grammar (whitespace ignored):
+//   equation := indexed '=' expr
+//   expr     := term (('+'|'-') term)*
+//   term     := unary (('*'|'\cdot'|'\times'|'/'|<juxtaposition>) unary)*
+//   unary    := '-' unary | '\sum' sub term | factor
+//   factor   := '(' expr ')' | '{' expr '}' | '\left(' expr '\right)'
+//             | '\frac' '{' expr '}' '{' expr '}'
+//             | ('\exp'|'\log'|'\sqrt') (group | factor)
+//             | number | indexed
+//   indexed  := name sub?
+//   name     := letter | '\' greek-or-macro | ('\mathrm'|'\mathbf'|'\text'|'\operatorname') '{' word '}'
+//   sub      := '_' letter | '_' '{' letters '}' | '_' '{' word (',' word)* '}'
+// In `_{ij}` every character is one index; with a comma, `_{batch,head}`
+// names are words.
+//
+// Fixed capacities (kMax*) bound equation size; exceeding them is a
+// diagnosed error, not undefined behaviour.
+
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "tensor/core/axis.hpp"
+#include "tensor/core/dynamic_shape.hpp"
+#include "tensor/core/dynamic_tensor.hpp"
+#include "tensor/core/label_tag.hpp"
+#include "tensor/core/typed_tensor.hpp"
+
+namespace tensor::tex::ct {
+
+inline constexpr std::size_t kMaxName = 24;    // characters per name
+inline constexpr std::size_t kMaxIdx = 12;     // indices per set
+inline constexpr std::size_t kMaxNodes = 96;   // AST nodes per equation
+inline constexpr std::size_t kMaxVars = 16;    // distinct variables
+
+// ─── Small structural value types (usable as NTTP members) ───────────────
+
+struct Name {
+    char s[kMaxName]{};
+    std::size_t n = 0;
+
+    [[nodiscard]] constexpr std::string_view view() const noexcept { return {s, n}; }
+    constexpr bool push(char c) noexcept {
+        if (n + 1 >= kMaxName) return false;
+        s[n++] = c;
+        return true;
+    }
+    [[nodiscard]] constexpr bool operator==(Name const& o) const noexcept {
+        return view() == o.view();
+    }
+};
+
+[[nodiscard]] constexpr Name make_name(std::string_view v) noexcept {
+    Name r{};
+    for (char c : v) {
+        if (!r.push(c)) break;
+    }
+    return r;
+}
+
+// Ordered set of index names (insertion order preserved; used for the LHS
+// order of the result).
+struct IndexSet {
+    Name items[kMaxIdx]{};
+    std::size_t n = 0;
+
+    [[nodiscard]] constexpr bool contains(Name const& x) const noexcept {
+        for (std::size_t i = 0; i < n; ++i) {
+            if (items[i] == x) return true;
+        }
+        return false;
+    }
+    // Returns false on capacity overflow.
+    constexpr bool insert(Name const& x) noexcept {
+        if (contains(x)) return true;
+        if (n >= kMaxIdx) return false;
+        items[n++] = x;
+        return true;
+    }
+    [[nodiscard]] constexpr bool same_set(IndexSet const& o) const noexcept {
+        if (n != o.n) return false;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!o.contains(items[i])) return false;
+        }
+        return true;
+    }
+};
+
+[[nodiscard]] constexpr IndexSet set_union(IndexSet a, IndexSet const& b, bool& ok) noexcept {
+    for (std::size_t i = 0; i < b.n; ++i) ok = a.insert(b.items[i]) && ok;
+    return a;
+}
+
+[[nodiscard]] constexpr IndexSet set_minus(IndexSet const& a, IndexSet const& b) noexcept {
+    IndexSet r{};
+    for (std::size_t i = 0; i < a.n; ++i) {
+        if (!b.contains(a.items[i])) r.insert(a.items[i]);
+    }
+    return r;
+}
+
+enum class Kind : unsigned char { Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt };
+
+struct Node {
+    Kind kind = Kind::Num;
+    Name var{};          // Var: variable name
+    IndexSet idx{};      // Var: subscript; Sum: bound indices
+    long long num = 0;   // Num: value * kNumScale (integer so the type stays structural & exact)
+    int a = -1;          // first child
+    int b = -1;          // second child
+    IndexSet free{};     // free indices of this subtree (filled by analysis)
+};
+
+inline constexpr long long kNumScale = 1'000'000;
+
+// Error codes, in the order the checks run.
+enum class Error : unsigned char {
+    None,
+    Syntax,                 // 1
+    SumIndexNotInBody,      // 2
+    LhsRhsMismatch,         // 3
+    RepeatedIndex,          // 4
+    InconsistentVariable,   // 7 (same variable, two subscript sets)
+    LhsVariableOnRhs,
+    Capacity,
+};
+
+struct Equation {
+    Node nodes[kMaxNodes]{};
+    int count = 0;
+    int root = -1;
+    Name lhs_var{};
+    IndexSet lhs_idx{};
+
+    // Variables of the right-hand side with their (single) subscript set.
+    Name vars[kMaxVars]{};
+    IndexSet var_idx[kMaxVars]{};
+    std::size_t nvars = 0;
+
+    // Diagnostics.
+    Error error = Error::None;
+    std::size_t error_pos = 0;   // byte offset into the source (syntax errors)
+    Name error_name{};           // offending index or variable
+    IndexSet missing{};          // LhsRhsMismatch: on LHS, not free on RHS
+    IndexSet extra{};            // LhsRhsMismatch: free on RHS, not on LHS
+
+    [[nodiscard]] constexpr bool ok() const noexcept { return error == Error::None; }
+
+    [[nodiscard]] constexpr int var_slot(Name const& v) const noexcept {
+        for (std::size_t i = 0; i < nvars; ++i) {
+            if (vars[i] == v) return static_cast<int>(i);
+        }
+        return -1;
+    }
+};
+
+// ─── Parser ──────────────────────────────────────────────────────────────
+
+namespace detail {
+
+[[nodiscard]] constexpr bool is_alpha(char c) noexcept {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+[[nodiscard]] constexpr bool is_digit(char c) noexcept { return c >= '0' && c <= '9'; }
+[[nodiscard]] constexpr bool is_word(char c) noexcept {
+    return is_alpha(c) || is_digit(c) || c == '_';
+}
+
+class Parser {
+public:
+    constexpr explicit Parser(std::string_view src) noexcept : s_(src) {}
+
+    constexpr Equation run() noexcept {
+        skip_ws();
+        int lhs = parse_indexed();
+        if (failed()) return eq_;
+        eq_.lhs_var = eq_.nodes[lhs].var;
+        eq_.lhs_idx = eq_.nodes[lhs].idx;
+        eq_.count = 0;  // the LHS node is not part of the RHS tree
+        skip_ws();
+        if (!eat('=')) return fail_syntax();
+        int rhs = parse_expr();
+        if (failed()) return eq_;
+        skip_ws();
+        if (p_ != s_.size()) return fail_syntax();
+        eq_.root = rhs;
+        return eq_;
+    }
+
+private:
+    std::string_view s_;
+    std::size_t p_ = 0;
+    Equation eq_{};
+
+    [[nodiscard]] constexpr bool failed() const noexcept { return eq_.error != Error::None; }
+    constexpr Equation fail_syntax() noexcept {
+        if (!failed()) {
+            eq_.error = Error::Syntax;
+            eq_.error_pos = p_;
+        }
+        return eq_;
+    }
+    constexpr int fail_syntax_i() noexcept {
+        fail_syntax();
+        return -1;
+    }
+
+    constexpr void skip_ws() noexcept {
+        while (p_ < s_.size()) {
+            char c = s_[p_];
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                ++p_;
+            } else if (c == '\\' && p_ + 1 < s_.size() &&
+                       (s_[p_ + 1] == ',' || s_[p_ + 1] == ';' || s_[p_ + 1] == '!' ||
+                        s_[p_ + 1] == ' ')) {
+                p_ += 2;  // LaTeX spacing commands
+            } else {
+                break;
+            }
+        }
+    }
+    [[nodiscard]] constexpr char peek() const noexcept { return p_ < s_.size() ? s_[p_] : '\0'; }
+    constexpr bool eat(char c) noexcept {
+        skip_ws();
+        if (peek() == c) {
+            ++p_;
+            return true;
+        }
+        return false;
+    }
+    // Match a backslash command exactly (not as a prefix of a longer name).
+    constexpr bool eat_cmd(std::string_view cmd) noexcept {
+        skip_ws();
+        if (s_.substr(p_, cmd.size()) != cmd) return false;
+        std::size_t e = p_ + cmd.size();
+        if (e < s_.size() && is_alpha(s_[e])) return false;
+        p_ = e;
+        return true;
+    }
+
+    constexpr int new_node(Node const& n) noexcept {
+        if (eq_.count >= static_cast<int>(kMaxNodes)) {
+            if (!failed()) eq_.error = Error::Capacity;
+            return -1;
+        }
+        eq_.nodes[eq_.count] = n;
+        return eq_.count++;
+    }
+    constexpr int binary(Kind k, int a, int b) noexcept {
+        Node n{};
+        n.kind = k;
+        n.a = a;
+        n.b = b;
+        return new_node(n);
+    }
+
+    constexpr int parse_expr() noexcept {
+        int lhs = parse_term();
+        while (!failed()) {
+            skip_ws();
+            if (eat('+')) {
+                int rhs = parse_term();
+                if (failed()) return -1;
+                lhs = binary(Kind::Add, lhs, rhs);
+            } else if (peek() == '-') {
+                ++p_;
+                int rhs = parse_term();
+                if (failed()) return -1;
+                lhs = binary(Kind::Sub, lhs, rhs);
+            } else {
+                break;
+            }
+        }
+        return lhs;
+    }
+
+    // Does the next token start a factor (for juxtaposition)?
+    [[nodiscard]] constexpr bool starts_factor() noexcept {
+        skip_ws();
+        char c = peek();
+        if (is_alpha(c) || is_digit(c) || c == '(' || c == '{') return true;
+        if (c == '\\') {
+            std::size_t save = p_;
+            bool closer = eat_cmd("\\right") || eat_cmd("\\cdot") || eat_cmd("\\times");
+            p_ = save;
+            return !closer;
+        }
+        return false;
+    }
+
+    constexpr int parse_term() noexcept {
+        int lhs = parse_unary();
+        while (!failed()) {
+            skip_ws();
+            if (eat('*') || eat_cmd("\\cdot") || eat_cmd("\\times")) {
+                int rhs = parse_unary();
+                if (failed()) return -1;
+                lhs = binary(Kind::Mul, lhs, rhs);
+            } else if (eat('/')) {
+                int rhs = parse_unary();
+                if (failed()) return -1;
+                lhs = binary(Kind::Div, lhs, rhs);
+            } else if (starts_factor()) {
+                int rhs = parse_unary();
+                if (failed()) return -1;
+                lhs = binary(Kind::Mul, lhs, rhs);
+            } else {
+                break;
+            }
+        }
+        return lhs;
+    }
+
+    constexpr int parse_unary() noexcept {
+        skip_ws();
+        if (peek() == '-') {
+            ++p_;
+            int a = parse_unary();
+            if (failed()) return -1;
+            Node n{};
+            n.kind = Kind::Neg;
+            n.a = a;
+            return new_node(n);
+        }
+        if (eat_cmd("\\sum")) {
+            Node n{};
+            n.kind = Kind::Sum;
+            if (!parse_subscript(n.idx, /*required=*/true)) return fail_syntax_i();
+            // \sum binds the rest of the product (conventional reading).
+            int body = parse_term();
+            if (failed()) return -1;
+            n.a = body;
+            return new_node(n);
+        }
+        return parse_factor();
+    }
+
+    constexpr int parse_group_or_factor() noexcept {
+        skip_ws();
+        if (peek() == '{') {
+            ++p_;
+            int e = parse_expr();
+            if (failed()) return -1;
+            if (!eat('}')) return fail_syntax_i();
+            return e;
+        }
+        return parse_factor();
+    }
+
+    constexpr int parse_factor() noexcept {
+        skip_ws();
+        char c = peek();
+        if (c == '(' || c == '{') {
+            char close = c == '(' ? ')' : '}';
+            ++p_;
+            int e = parse_expr();
+            if (failed()) return -1;
+            if (!eat(close)) return fail_syntax_i();
+            return e;
+        }
+        if (eat_cmd("\\left")) {
+            if (!eat('(')) return fail_syntax_i();
+            int e = parse_expr();
+            if (failed()) return -1;
+            if (!eat_cmd("\\right") || !eat(')')) return fail_syntax_i();
+            return e;
+        }
+        if (eat_cmd("\\frac")) {
+            skip_ws();
+            if (peek() != '{') return fail_syntax_i();
+            int num = parse_group_or_factor();
+            if (failed()) return -1;
+            skip_ws();
+            if (peek() != '{') return fail_syntax_i();
+            int den = parse_group_or_factor();
+            if (failed()) return -1;
+            return binary(Kind::Div, num, den);
+        }
+        if (eat_cmd("\\exp")) return unary_fn(Kind::Exp);
+        if (eat_cmd("\\log")) return unary_fn(Kind::Log);
+        if (eat_cmd("\\sqrt")) return unary_fn(Kind::Sqrt);
+        if (is_digit(c)) return parse_number();
+        return parse_indexed();
+    }
+
+    constexpr int unary_fn(Kind k) noexcept {
+        int a = parse_group_or_factor();
+        if (failed()) return -1;
+        Node n{};
+        n.kind = k;
+        n.a = a;
+        return new_node(n);
+    }
+
+    constexpr int parse_number() noexcept {
+        long long whole = 0;
+        while (is_digit(peek())) whole = whole * 10 + (s_[p_++] - '0');
+        long long frac = 0;
+        long long scale = kNumScale;
+        if (peek() == '.') {
+            ++p_;
+            while (is_digit(peek())) {
+                if (scale > 1) {
+                    scale /= 10;
+                    frac += (s_[p_] - '0') * scale;
+                }
+                ++p_;
+            }
+        }
+        Node n{};
+        n.kind = Kind::Num;
+        n.num = whole * kNumScale + frac;
+        return new_node(n);
+    }
+
+    constexpr bool parse_word(Name& out) noexcept {
+        skip_ws();
+        if (!is_alpha(peek())) return false;
+        while (is_word(peek())) {
+            if (!out.push(s_[p_++])) {
+                if (!failed()) eq_.error = Error::Capacity;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    constexpr bool parse_name(Name& out) noexcept {
+        skip_ws();
+        if (peek() == '\\') {
+            ++p_;
+            Name cmd{};
+            if (!parse_word(cmd)) return false;
+            std::string_view v = cmd.view();
+            if (v == "mathrm" || v == "mathbf" || v == "text" || v == "operatorname" ||
+                v == "mathit" || v == "boldsymbol") {
+                if (!eat('{')) return false;
+                if (!parse_word(out)) return false;
+                return eat('}');
+            }
+            if (v == "sum" || v == "frac" || v == "left" || v == "right" || v == "cdot" ||
+                v == "times" || v == "exp" || v == "log" || v == "sqrt") {
+                return false;  // reserved command in a name position
+            }
+            out = cmd;  // Greek letters and other single macros: \alpha -> "alpha"
+            return true;
+        }
+        if (!is_alpha(peek())) return false;
+        out.push(s_[p_++]);  // a bare variable is ONE letter (LaTeX juxtaposition)
+        return true;
+    }
+
+    // Parse `_x`, `_{xyz}` or `_{word,word}` into `out`. Repeated indices are
+    // recorded (not deduplicated) through `repeated`.
+    constexpr bool parse_subscript(IndexSet& out, bool required, Name* repeated = nullptr) noexcept {
+        skip_ws();
+        if (peek() != '_') return !required;
+        ++p_;
+        skip_ws();
+        auto add = [&](Name const& nm) constexpr {
+            if (out.contains(nm)) {
+                if (repeated != nullptr && repeated->n == 0) *repeated = nm;
+                return true;
+            }
+            if (!out.insert(nm)) {
+                if (!failed()) eq_.error = Error::Capacity;
+                return false;
+            }
+            return true;
+        };
+        if (peek() != '{') {
+            if (!is_alpha(peek()) && !is_digit(peek())) return false;
+            Name nm{};
+            nm.push(s_[p_++]);
+            return add(nm);
+        }
+        ++p_;
+        // Inside braces: with a comma, bare words are names (`_{batch,head}`);
+        // without one, each character is an index (`_{ij}`). A name may
+        // always be wrapped: `_{\mathsf{dim}}`, `\mathrm`, `\text`, `\name`.
+        std::size_t close = s_.find('}', p_);
+        if (close == std::string_view::npos) return false;
+        bool words = s_.substr(p_, close - p_).find(',') != std::string_view::npos;
+        while (true) {
+            skip_ws();
+            char c = peek();
+            if (c == '}' || p_ >= s_.size()) break;
+            if (c == ',') {
+                ++p_;
+                continue;
+            }
+            Name nm{};
+            if (c == '\\') {
+                ++p_;
+                Name cmd{};
+                if (!parse_word(cmd)) return false;
+                std::string_view v = cmd.view();
+                if (v == "mathsf" || v == "mathrm" || v == "text" || v == "name" ||
+                    v == "mathit" || v == "textsf") {
+                    if (!eat('{') || !parse_word(nm) || !eat('}')) return false;
+                } else {
+                    nm = cmd;  // \alpha etc.
+                }
+            } else if (words) {
+                if (!parse_word(nm)) return false;
+            } else if (is_alpha(c) || is_digit(c)) {
+                nm.push(c);
+                ++p_;
+            } else {
+                return false;
+            }
+            if (!add(nm)) return false;
+        }
+        return eat('}');
+    }
+
+    constexpr int parse_indexed() noexcept {
+        Node n{};
+        n.kind = Kind::Var;
+        if (!parse_name(n.var)) return fail_syntax_i();
+        Name repeated{};
+        std::size_t at = p_;
+        if (!parse_subscript(n.idx, /*required=*/false, &repeated)) return fail_syntax_i();
+        if (repeated.n != 0 && !failed()) {
+            eq_.error = Error::RepeatedIndex;
+            eq_.error_name = repeated;
+            eq_.error_pos = at;
+            return -1;
+        }
+        return new_node(n);
+    }
+};
+
+// Bottom-up index analysis. Returns false and sets eq.error on failure.
+constexpr bool analyze_node(Equation& eq, int id) noexcept {
+    Node& n = eq.nodes[id];
+    bool ok = true;
+    switch (n.kind) {
+        case Kind::Var: {
+            if (n.var == eq.lhs_var) {
+                eq.error = Error::LhsVariableOnRhs;
+                eq.error_name = n.var;
+                return false;
+            }
+            int slot = eq.var_slot(n.var);
+            if (slot < 0) {
+                if (eq.nvars >= kMaxVars) {
+                    eq.error = Error::Capacity;
+                    return false;
+                }
+                eq.vars[eq.nvars] = n.var;
+                eq.var_idx[eq.nvars] = n.idx;
+                ++eq.nvars;
+            } else if (!eq.var_idx[slot].same_set(n.idx)) {
+                eq.error = Error::InconsistentVariable;
+                eq.error_name = n.var;
+                return false;
+            }
+            n.free = n.idx;
+            return true;
+        }
+        case Kind::Num:
+            n.free = IndexSet{};
+            return true;
+        case Kind::Neg:
+        case Kind::Exp:
+        case Kind::Log:
+        case Kind::Sqrt:
+            if (!analyze_node(eq, n.a)) return false;
+            n.free = eq.nodes[n.a].free;
+            return true;
+        case Kind::Add:
+        case Kind::Sub:
+        case Kind::Mul:
+        case Kind::Div:
+            if (!analyze_node(eq, n.a) || !analyze_node(eq, n.b)) return false;
+            n.free = set_union(eq.nodes[n.a].free, eq.nodes[n.b].free, ok);
+            if (!ok) eq.error = Error::Capacity;
+            return ok;
+        case Kind::Sum: {
+            if (!analyze_node(eq, n.a)) return false;
+            IndexSet const& body = eq.nodes[n.a].free;
+            for (std::size_t i = 0; i < n.idx.n; ++i) {
+                if (!body.contains(n.idx.items[i])) {
+                    eq.error = Error::SumIndexNotInBody;
+                    eq.error_name = n.idx.items[i];
+                    return false;
+                }
+            }
+            n.free = set_minus(body, n.idx);
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace detail
+
+// Parse and analyze. constexpr: runs in the compiler (via the literal) or at
+// run time (via evaluate_dynamic) with identical results.
+[[nodiscard]] constexpr Equation analyze(std::string_view src) noexcept {
+    Equation eq = detail::Parser(src).run();
+    if (!eq.ok()) return eq;
+    if (!detail::analyze_node(eq, eq.root)) return eq;
+    IndexSet const& rhs = eq.nodes[eq.root].free;
+    if (!rhs.same_set(eq.lhs_idx)) {
+        eq.error = Error::LhsRhsMismatch;
+        eq.missing = set_minus(eq.lhs_idx, rhs);
+        eq.extra = set_minus(rhs, eq.lhs_idx);
+        eq.error_name = eq.missing.n ? eq.missing.items[0] : eq.extra.items[0];
+    }
+    return eq;
+}
+
+// Human-readable message (used for runtime exceptions and documentation).
+[[nodiscard]] inline std::string describe(Equation const& eq) {
+    auto list = [](IndexSet const& s) {
+        std::string r = "{";
+        for (std::size_t i = 0; i < s.n; ++i) {
+            if (i) r += ",";
+            r += std::string(s.items[i].view());
+        }
+        return r + "}";
+    };
+    std::string nm(eq.error_name.view());
+    switch (eq.error) {
+        case Error::None: return "ok";
+        case Error::Syntax: return "syntax error at offset " + std::to_string(eq.error_pos);
+        case Error::SumIndexNotInBody: return "\\sum over index '" + nm + "' that does not occur in its body";
+        case Error::LhsRhsMismatch:
+            return "free indices of the right-hand side do not match the left-hand side: missing " +
+                   list(eq.missing) + ", extra " + list(eq.extra);
+        case Error::RepeatedIndex: return "index '" + nm + "' repeated within one subscript";
+        case Error::InconsistentVariable: return "variable '" + nm + "' used with two different subscript sets";
+        case Error::LhsVariableOnRhs: return "left-hand variable '" + nm + "' also occurs on the right-hand side";
+        case Error::Capacity: return "equation exceeds the fixed capacity of tensor::tex::ct";
+    }
+    return "unknown error";
+}
+
+// ─── Compile-time diagnostics ────────────────────────────────────────────
+//
+// Each error instantiates a class template whose template arguments carry the
+// offending name, so the compiler's "required from" note prints it, e.g.
+//   error: static assertion failed: tex: \sum over an index that does not occur in its body
+//   ... required from 'struct tensor::tex::ct::error::sum_index_not_in_body<tensor::core::FixedString<2>{"k"}>'
+
+namespace error {
+
+template <auto>
+inline constexpr bool always_false = false;
+
+template <core::FixedString Index>
+struct sum_index_not_in_body {
+    static_assert(always_false<Index>, "tex: \\sum over an index that does not occur in its body");
+};
+template <core::FixedString Missing, core::FixedString Extra>
+struct lhs_rhs_index_mismatch {
+    static_assert(always_false<Missing>,
+                  "tex: free indices of the right-hand side differ from the left-hand side "
+                  "(Missing = on LHS but not free on RHS, Extra = free on RHS but not on LHS)");
+};
+template <core::FixedString Index>
+struct repeated_index_in_subscript {
+    static_assert(always_false<Index>,
+                  "tex: an index is repeated inside one subscript (diagonals are not supported)");
+};
+template <core::FixedString Variable>
+struct variable_with_two_subscript_sets {
+    static_assert(always_false<Variable>, "tex: a variable is used with two different subscript sets");
+};
+template <core::FixedString Variable>
+struct lhs_variable_on_rhs {
+    static_assert(always_false<Variable>, "tex: the left-hand variable also occurs on the right-hand side");
+};
+template <std::size_t Offset, core::FixedString Context>
+struct syntax_error {
+    static_assert(always_false<Offset>,
+                  "tex: syntax error (Offset = byte offset, Context = source from that offset)");
+};
+template <int Nodes>
+struct capacity_exceeded {
+    static_assert(always_false<Nodes>, "tex: equation exceeds the fixed capacity (kMaxNodes/kMaxIdx/kMaxName)");
+};
+template <core::FixedString Variable>
+struct unbound_variable {
+    static_assert(always_false<Variable>, "tex: equation variable is not bound");
+};
+template <core::FixedString Name>
+struct bound_name_not_in_equation {
+    static_assert(always_false<Name>, "tex: bound name does not occur on the right-hand side");
+};
+template <core::FixedString Name>
+struct name_bound_twice {
+    static_assert(always_false<Name>, "tex: the same name is bound twice");
+};
+template <core::FixedString Variable, core::FixedString Subscript, core::FixedString TensorLabels>
+struct subscript_does_not_match_tensor_labels {
+    static_assert(always_false<Variable>,
+                  "tex: the variable's subscript set differs from the axis labels of the bound TypedTensor");
+};
+
+}  // namespace error
+
+namespace detail {
+
+// Turn a constexpr Name into a FixedString of exactly the right length, so
+// generated types compare equal to user-written TypedTensor<T, "b">.
+template <auto Str, std::size_t N>
+struct FsHolder {
+    static constexpr auto value = [] {
+        char buf[N + 1]{};
+        for (std::size_t i = 0; i < N; ++i) buf[i] = Str.s[i];
+        return core::FixedString<N + 1>(buf);
+    }();
+};
+template <Name Nm>
+inline constexpr auto fs = FsHolder<Nm, Nm.n>::value;
+
+template <IndexSet S>
+[[nodiscard]] constexpr Name join(char sep = ',') {
+    Name r{};
+    for (std::size_t i = 0; i < S.n; ++i) {
+        if (i) r.push(sep);
+        for (char c : S.items[i].view()) r.push(c);
+    }
+    if (r.n == 0) {
+        r.push('-');
+    }
+    return r;
+}
+
+template <Equation E, core::FixedString S>
+constexpr void report() {
+    if constexpr (E.error == Error::Syntax) {
+        constexpr std::string_view v = S.view();
+        constexpr Name c = [&] {
+            Name r{};
+            for (std::size_t i = E.error_pos; i < v.size() && r.n + 1 < 16; ++i) r.push(v[i]);
+            if (r.n == 0) r.push('$');
+            return r;
+        }();
+        (void)sizeof(error::syntax_error<E.error_pos, fs<c>>);
+    } else if constexpr (E.error == Error::SumIndexNotInBody) {
+        (void)sizeof(error::sum_index_not_in_body<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::LhsRhsMismatch) {
+        (void)sizeof(error::lhs_rhs_index_mismatch<fs<join<E.missing>()>, fs<join<E.extra>()>>);
+    } else if constexpr (E.error == Error::RepeatedIndex) {
+        (void)sizeof(error::repeated_index_in_subscript<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::InconsistentVariable) {
+        (void)sizeof(error::variable_with_two_subscript_sets<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::LhsVariableOnRhs) {
+        (void)sizeof(error::lhs_variable_on_rhs<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::Capacity) {
+        (void)sizeof(error::capacity_exceeded<E.count>);
+    }
+}
+
+}  // namespace detail
+
+// ─── Runtime evaluation engine (shared by both binding times) ────────────
+
+namespace detail {
+
+template <class T>
+struct NamedArray {
+    std::vector<std::string> labels;
+    std::vector<std::size_t> extents;
+    std::vector<T> data;  // row-major over `labels`
+
+    [[nodiscard]] std::size_t find(std::string_view l) const {
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            if (labels[i] == l) return i;
+        }
+        return labels.size();
+    }
+};
+
+template <class T>
+NamedArray<T> from_dynamic(core::DynamicTensor<T> const& t) {
+    NamedArray<T> r;
+    for (auto const& ax : t.shape().axes()) {
+        r.labels.emplace_back(ax.label);
+        r.extents.push_back(ax.extent);
+    }
+    r.data.assign(t.data(), t.data() + t.size());
+    return r;
+}
+
+[[nodiscard]] inline std::size_t product(std::vector<std::size_t> const& e) {
+    std::size_t p = 1;
+    for (auto x : e) p *= x;
+    return p;
+}
+
+// Iterate over all multi-indices of `extents`, calling f(flat, idx).
+template <class F>
+void for_each_index(std::vector<std::size_t> const& extents, F&& f) {
+    std::size_t total = product(extents);
+    std::vector<std::size_t> idx(extents.size(), 0);
+    for (std::size_t flat = 0; flat < total; ++flat) {
+        f(flat, idx);
+        for (std::size_t k = extents.size(); k-- > 0;) {
+            if (++idx[k] < extents[k]) break;
+            idx[k] = 0;
+        }
+    }
+}
+
+// Strides of `src` laid out against the axis order of `target` (0 for axes
+// src does not have — broadcast).
+template <class T>
+std::vector<std::size_t> strides_against(NamedArray<T> const& src, std::vector<std::string> const& target) {
+    std::vector<std::size_t> own(src.labels.size(), 1);
+    for (std::size_t k = src.labels.size(); k-- > 1;) own[k - 1] = own[k] * src.extents[k];
+    std::vector<std::size_t> out(target.size(), 0);
+    for (std::size_t t = 0; t < target.size(); ++t) {
+        std::size_t i = src.find(target[t]);
+        if (i != src.labels.size()) out[t] = own[i];
+    }
+    return out;
+}
+
+template <class T, class Op>
+NamedArray<T> broadcast_binary(NamedArray<T> const& a, NamedArray<T> const& b, Op op) {
+    NamedArray<T> r;
+    r.labels = a.labels;
+    r.extents = a.extents;
+    for (std::size_t j = 0; j < b.labels.size(); ++j) {
+        std::size_t i = r.find(b.labels[j]);
+        if (i == r.labels.size()) {
+            r.labels.push_back(b.labels[j]);
+            r.extents.push_back(b.extents[j]);
+        } else if (r.extents[i] != b.extents[j]) {
+            throw std::invalid_argument("tex: extent mismatch on axis '" + b.labels[j] + "': " +
+                                        std::to_string(r.extents[i]) + " vs " +
+                                        std::to_string(b.extents[j]));
+        }
+    }
+    auto sa = strides_against(a, r.labels);
+    auto sb = strides_against(b, r.labels);
+    r.data.resize(product(r.extents));
+    for_each_index(r.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
+        std::size_t ia = 0, ib = 0;
+        for (std::size_t k = 0; k < idx.size(); ++k) {
+            ia += idx[k] * sa[k];
+            ib += idx[k] * sb[k];
+        }
+        r.data[flat] = op(a.data[ia], b.data[ib]);
+    });
+    return r;
+}
+
+template <class T>
+NamedArray<T> sum_over(NamedArray<T> const& a, IndexSet const& bound) {
+    NamedArray<T> r;
+    for (std::size_t i = 0; i < a.labels.size(); ++i) {
+        if (!bound.contains(make_name(a.labels[i]))) {
+            r.labels.push_back(a.labels[i]);
+            r.extents.push_back(a.extents[i]);
+        }
+    }
+    r.data.assign(product(r.extents), T{});
+    auto sr = strides_against(r, a.labels);
+    for_each_index(a.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
+        std::size_t ir = 0;
+        for (std::size_t k = 0; k < idx.size(); ++k) ir += idx[k] * sr[k];
+        r.data[ir] += a.data[flat];
+    });
+    return r;
+}
+
+template <class T>
+NamedArray<T> permute_to(NamedArray<T> const& a, std::vector<std::string> const& order) {
+    NamedArray<T> r;
+    r.labels = order;
+    for (auto const& l : order) r.extents.push_back(a.extents[a.find(l)]);
+    auto sa = strides_against(a, order);
+    r.data.resize(product(r.extents));
+    for_each_index(r.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
+        std::size_t ia = 0;
+        for (std::size_t k = 0; k < idx.size(); ++k) ia += idx[k] * sa[k];
+        r.data[flat] = a.data[ia];
+    });
+    return r;
+}
+
+// Fused \sum over a product of two operands: iterate the union once without
+// materialising the outer product (the common contraction case).
+template <class T>
+NamedArray<T> sum_of_product(NamedArray<T> const& a, NamedArray<T> const& b, IndexSet const& bound) {
+    std::vector<std::string> all = a.labels;
+    std::vector<std::size_t> ext = a.extents;
+    for (std::size_t j = 0; j < b.labels.size(); ++j) {
+        std::size_t i = 0;
+        for (; i < all.size(); ++i) {
+            if (all[i] == b.labels[j]) break;
+        }
+        if (i == all.size()) {
+            all.push_back(b.labels[j]);
+            ext.push_back(b.extents[j]);
+        } else if (ext[i] != b.extents[j]) {
+            throw std::invalid_argument("tex: extent mismatch on axis '" + b.labels[j] + "'");
+        }
+    }
+    NamedArray<T> r;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (!bound.contains(make_name(all[i]))) {
+            r.labels.push_back(all[i]);
+            r.extents.push_back(ext[i]);
+        }
+    }
+    r.data.assign(product(r.extents), T{});
+    auto sa = strides_against(a, all);
+    auto sb = strides_against(b, all);
+    auto sr = strides_against(r, all);
+    for_each_index(ext, [&](std::size_t, std::vector<std::size_t> const& idx) {
+        std::size_t ia = 0, ib = 0, ir = 0;
+        for (std::size_t k = 0; k < idx.size(); ++k) {
+            ia += idx[k] * sa[k];
+            ib += idx[k] * sb[k];
+            ir += idx[k] * sr[k];
+        }
+        r.data[ir] += a.data[ia] * b.data[ib];
+    });
+    return r;
+}
+
+template <class T, class Lookup>
+NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
+    Node const& n = eq.nodes[id];
+    auto unary = [&](auto f) {
+        NamedArray<T> x = eval_node<T>(eq, n.a, lookup);
+        for (auto& v : x.data) v = f(v);
+        return x;
+    };
+    switch (n.kind) {
+        case Kind::Var: return lookup(n.var.view());
+        case Kind::Num: {
+            NamedArray<T> s;
+            s.data = {static_cast<T>(static_cast<double>(n.num) / static_cast<double>(kNumScale))};
+            return s;
+        }
+        case Kind::Neg: return unary([](T v) { return -v; });
+        case Kind::Exp: return unary([](T v) { return static_cast<T>(std::exp(v)); });
+        case Kind::Log: return unary([](T v) { return static_cast<T>(std::log(v)); });
+        case Kind::Sqrt: return unary([](T v) { return static_cast<T>(std::sqrt(v)); });
+        case Kind::Add:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x + y; });
+        case Kind::Sub:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x - y; });
+        case Kind::Mul:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x * y; });
+        case Kind::Div:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x / y; });
+        case Kind::Sum: {
+            Node const& body = eq.nodes[n.a];
+            if (body.kind == Kind::Mul) {
+                return sum_of_product(eval_node<T>(eq, body.a, lookup), eval_node<T>(eq, body.b, lookup),
+                                      n.idx);
+            }
+            return sum_over(eval_node<T>(eq, n.a, lookup), n.idx);
+        }
+    }
+    throw std::logic_error("tex: unreachable node kind");
+}
+
+template <class T, class Lookup>
+core::DynamicTensor<T> evaluate(Equation const& eq, Lookup const& lookup) {
+    NamedArray<T> raw = eval_node<T>(eq, eq.root, lookup);
+    std::vector<std::string> order;
+    for (std::size_t i = 0; i < eq.lhs_idx.n; ++i) order.emplace_back(eq.lhs_idx.items[i].view());
+    NamedArray<T> out = permute_to(raw, order);
+    std::vector<core::Axis> axes;
+    for (std::size_t i = 0; i < out.labels.size(); ++i) axes.push_back(core::Axis{out.labels[i], out.extents[i]});
+    return core::DynamicTensor<T>(core::DynamicShape(std::move(axes)), std::move(out.data));
+}
+
+}  // namespace detail
+
+// ─── Compile-time binding ────────────────────────────────────────────────
+
+template <core::FixedString N, class Tensor>
+struct Bound {
+    static constexpr auto name = N;
+    Tensor const& tensor;
+};
+
+template <core::FixedString N, class Tensor>
+[[nodiscard]] constexpr Bound<N, Tensor> bind(Tensor const& t) noexcept {
+    return {t};
+}
+
+namespace detail {
+
+template <class>
+struct typed_traits : std::false_type {};
+template <class T, core::FixedString... L>
+struct typed_traits<core::TypedTensor<T, L...>> : std::true_type {
+    using value_type = T;
+    [[nodiscard]] static constexpr IndexSet labels() noexcept {
+        IndexSet s{};
+        (s.insert(make_name(L.view())), ...);
+        return s;
+    }
+};
+
+template <Equation E, class... B>
+constexpr void check_bindings() {
+    constexpr std::array<std::string_view, sizeof...(B)> names{B::name.view()...};
+    // name bound twice
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        (([&] {
+             constexpr std::string_view nm = names[I];
+             constexpr std::size_t dup = [&] {
+                 std::size_t c = 0;
+                 for (auto v : names) c += (v == nm);
+                 return c;
+             }();
+             if constexpr (dup > 1) (void)sizeof(error::name_bound_twice<fs<make_name(nm)>>);
+         }()),
+         ...);
+    }(std::index_sequence_for<B...>{});
+    // every equation variable is bound
+    [&]<std::size_t... V>(std::index_sequence<V...>) {
+        (([&] {
+             if constexpr (V < E.nvars) {
+                 constexpr bool found = [&] {
+                     for (auto v : names) {
+                         if (v == E.vars[V].view()) return true;
+                     }
+                     return false;
+                 }();
+                 if constexpr (!found) (void)sizeof(error::unbound_variable<fs<E.vars[V]>>);
+             }
+         }()),
+         ...);
+    }(std::make_index_sequence<kMaxVars>{});
+    // every bound name occurs, with a matching label set
+    (([&] {
+         constexpr Name nm = make_name(B::name.view());
+         constexpr int slot = E.var_slot(nm);
+         if constexpr (slot < 0) {
+             (void)sizeof(error::bound_name_not_in_equation<B::name>);
+         } else {
+             using Tn = std::remove_cvref_t<decltype(std::declval<B>().tensor)>;
+             static_assert(typed_traits<Tn>::value,
+                           "tex: compile-time binding requires a TypedTensor (use evaluate_dynamic for DynamicTensor)");
+             constexpr IndexSet want = E.var_idx[slot];
+             constexpr IndexSet have = typed_traits<Tn>::labels();
+             if constexpr (!want.same_set(have)) {
+                 (void)sizeof(error::subscript_does_not_match_tensor_labels<B::name, fs<join<want>()>,
+                                                                            fs<join<have>()>>);
+             }
+         }
+     }()),
+     ...);
+}
+
+template <class T, Equation E, std::size_t... I>
+auto result_type_impl(std::index_sequence<I...>) -> core::TypedTensor<T, fs<E.lhs_idx.items[I]>...>;
+
+template <class T, Equation E>
+using result_t = decltype(result_type_impl<T, E>(std::make_index_sequence<E.lhs_idx.n>{}));
+
+}  // namespace detail
+
+// The type of a `_tex` literal. Its template argument is the source text; the
+// analysed Equation is a static constexpr member, i.e. part of the type.
+template <core::FixedString S>
+struct Formula {
+    static constexpr Equation equation = analyze(S.view());
+    static constexpr std::string_view source = S.view();
+
+    // Bind TypedTensors by name and evaluate. Returns TypedTensor<T, LHS...>.
+    template <class First, class... Rest>
+    auto operator()(First const& first, Rest const&... rest) const {
+        constexpr Equation E = equation;
+        detail::check_bindings<E, First, Rest...>();
+        using T = typename detail::typed_traits<
+            std::remove_cvref_t<decltype(std::declval<First>().tensor)>>::value_type;
+        std::map<std::string, core::DynamicTensor<T>, std::less<>> env;
+        env.emplace(std::string(First::name.view()), first.tensor.to_dynamic());
+        (env.emplace(std::string(Rest::name.view()), rest.tensor.to_dynamic()), ...);
+        auto lookup = [&](std::string_view nm) { return detail::from_dynamic(env.find(nm)->second); };
+        core::DynamicTensor<T> d = detail::evaluate<T>(E, lookup);
+        using R = detail::result_t<T, E>;
+        return R::from_dynamic(d);
+    }
+};
+
+namespace literals {
+
+template <core::FixedString S>
+consteval auto operator""_tex() {
+    constexpr Equation e = analyze(S.view());
+    if constexpr (!e.ok()) detail::report<e, S>();
+    return Formula<S>{};
+}
+
+}  // namespace literals
+
+// ─── Run-time binding (the gradual path) ─────────────────────────────────
+//
+// Same analyzer, run at run time; binding checks raise std::invalid_argument
+// with the same wording as the compile-time diagnostics.
+template <class T>
+core::DynamicTensor<T> evaluate_dynamic(std::string_view src,
+                                        std::map<std::string, core::DynamicTensor<T>, std::less<>> const& env) {
+    Equation eq = analyze(src);
+    if (!eq.ok()) throw std::invalid_argument("tex: " + describe(eq));
+    for (std::size_t v = 0; v < eq.nvars; ++v) {
+        auto it = env.find(eq.vars[v].view());
+        if (it == env.end()) {
+            throw std::invalid_argument("tex: equation variable '" + std::string(eq.vars[v].view()) +
+                                        "' is not bound");
+        }
+        IndexSet have{};
+        for (auto const& ax : it->second.shape().axes()) have.insert(make_name(ax.label));
+        if (!have.same_set(eq.var_idx[v])) {
+            throw std::invalid_argument("tex: subscript set of '" + std::string(eq.vars[v].view()) +
+                                        "' differs from the axis labels of the bound tensor");
+        }
+    }
+    for (auto const& [k, _] : env) {
+        if (eq.var_slot(make_name(k)) < 0) {
+            throw std::invalid_argument("tex: bound name '" + k + "' does not occur on the right-hand side");
+        }
+    }
+    auto lookup = [&](std::string_view nm) { return detail::from_dynamic(env.find(nm)->second); };
+    return detail::evaluate<T>(eq, lookup);
+}
+
+}  // namespace tensor::tex::ct

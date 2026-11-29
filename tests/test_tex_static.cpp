@@ -1,0 +1,172 @@
+// Tests for tensor::tex::ct — compile-time type-checked LaTeX equations.
+//
+// Positive behaviour lives here; the compile-time REJECTIONS are tested by
+// tests/compile_fail/ (each file must fail to compile with a given message).
+
+#include <doctest/doctest.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "tensor/core/dynamic_tensor.hpp"
+#include "tensor/core/typed_tensor.hpp"
+#include "tensor/tex/evaluate.hpp"
+#include "tensor/tex/parser.hpp"
+#include "tensor/tex/static.hpp"
+
+using tensor::core::Axis;
+using tensor::core::DynamicShape;
+using tensor::core::DynamicTensor;
+using tensor::core::TypedTensor;
+using tensor::tex::ct::bind;
+using namespace tensor::tex::ct::literals;
+
+namespace {
+std::vector<double> iota(std::size_t n, double start = 1.0) {
+    std::vector<double> v(n);
+    for (std::size_t i = 0; i < n; ++i) v[i] = start + static_cast<double>(i);
+    return v;
+}
+}  // namespace
+
+// ─── The analyzer is constexpr: these run inside the compiler ────────────
+static_assert(tensor::tex::ct::analyze(R"(c_{ik} = \sum_{j} a_{ij} b_{jk})").ok());
+static_assert(tensor::tex::ct::analyze(R"(c_{ik} = a_{ij} b_{jk})").error ==
+              tensor::tex::ct::Error::LhsRhsMismatch);
+static_assert(tensor::tex::ct::analyze(R"(y_{b,f} = x_{b,f} + c_{f})").ok());
+static_assert(tensor::tex::ct::analyze(R"(s = \sum_{\mathsf{dim}} q_{\mathsf{dim}})").lhs_idx.n == 0);
+
+TEST_CASE("ct: outer product infers result labels from the LHS") {
+    TypedTensor<double, "i"> a{{2}, {1, 2}};
+    TypedTensor<double, "j"> b{{3}, {10, 20, 30}};
+    TypedTensor<double, "i", "j"> c = R"(c_{ij} = a_i b_j)"_tex(bind<"a">(a), bind<"b">(b));
+    CHECK(c.size() == 6);
+    CHECK(c[0] == 10);
+    CHECK(c[5] == 60);
+    // LHS order decides the result's storage order.
+    TypedTensor<double, "j", "i"> ct = R"(c_{ji} = a_i b_j)"_tex(bind<"a">(a), bind<"b">(b));
+    CHECK(ct[1] == 20);  // (j=0, i=1) = 2 * 10
+}
+
+TEST_CASE("ct: matmul as an explicit sum") {
+    TypedTensor<double, "i", "j"> a{{2, 3}, {1, 2, 3, 4, 5, 6}};
+    TypedTensor<double, "j", "k"> b{{3, 2}, {1, 0, 0, 1, 1, 1}};
+    auto c = R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex(bind<"a">(a), bind<"b">(b));
+    static_assert(std::is_same_v<decltype(c), TypedTensor<double, "i", "k">>);
+    CHECK(c[0] == 4);
+    CHECK(c[1] == 5);
+    CHECK(c[2] == 10);
+    CHECK(c[3] == 11);
+}
+
+TEST_CASE("ct: attention scores are layout-independent (binding by name)") {
+    // q stored (batch, head, query, dim); k stored (head, batch, dim, key).
+    constexpr std::size_t B = 2, H = 3, Q = 4, K = 5, D = 6;
+    TypedTensor<double, "batch", "head", "query", "dim"> q{{B, H, Q, D}, iota(B * H * Q * D)};
+    std::vector<double> kv(B * H * K * D);
+    // Fill k so that k[batch,head,key,dim] = 0.01 * (batch + 2 head + 3 key + 5 dim).
+    for (std::size_t h = 0; h < H; ++h)
+        for (std::size_t b = 0; b < B; ++b)
+            for (std::size_t d = 0; d < D; ++d)
+                for (std::size_t k = 0; k < K; ++k)
+                    kv[((h * B + b) * D + d) * K + k] = 0.01 * static_cast<double>(b + 2 * h + 3 * k + 5 * d);
+    TypedTensor<double, "head", "batch", "dim", "key"> k{{H, B, D, K}, kv};
+
+    auto s = R"(s_{batch,head,query,key} = \sum_{\mathsf{dim}} q_{batch,head,query,dim} k_{batch,head,key,dim})"_tex(
+        bind<"q">(q), bind<"k">(k));
+    static_assert(std::is_same_v<decltype(s), TypedTensor<double, "batch", "head", "query", "key">>);
+
+    // Reference by explicit loops.
+    for (std::size_t b = 0; b < B; ++b)
+        for (std::size_t h = 0; h < H; ++h)
+            for (std::size_t qi = 0; qi < Q; ++qi)
+                for (std::size_t ki = 0; ki < K; ++ki) {
+                    double acc = 0;
+                    for (std::size_t d = 0; d < D; ++d)
+                        acc += q[((b * H + h) * Q + qi) * D + d] * kv[((h * B + b) * D + d) * K + ki];
+                    CHECK(s[((b * H + h) * Q + qi) * K + ki] == doctest::Approx(acc));
+                }
+}
+
+TEST_CASE("ct: reduction and broadcast add") {
+    TypedTensor<double, "b", "c"> x{{2, 3}, {1, 2, 3, 4, 5, 6}};
+    TypedTensor<double, "b"> l = R"(l_{b} = \sum_{c} x_{b,c})"_tex(bind<"x">(x));
+    CHECK(l[0] == 6);
+    CHECK(l[1] == 15);
+
+    TypedTensor<double, "c"> bias{{3}, {100, 200, 300}};
+    auto y = R"(y_{b,c} = x_{b,c} + w_{c})"_tex(bind<"x">(x), bind<"w">(bias));
+    CHECK(y[0] == 101);
+    CHECK(y[5] == 306);
+
+    // Full reduction to a rank-0 tensor.
+    auto total = R"(t = \sum_{b,c} x_{b,c})"_tex(bind<"x">(x));
+    static_assert(decltype(total)::rank() == 0);
+    CHECK(total[0] == 21);
+}
+
+TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
+    TypedTensor<double, "i"> a{{3}, {1, 4, 9}};
+    TypedTensor<double, "i"> b{{3}, {1, 1, 1}};
+    auto d = R"(d_i = -a_i - b_i)"_tex(bind<"a">(a), bind<"b">(b));
+    CHECK(d[2] == -10);
+    auto r = R"(r_i = \frac{\sqrt{a_i}}{2})"_tex(bind<"a">(a));
+    CHECK(r[1] == doctest::Approx(1.0));
+    auto s = R"(s_i = 0.5 \cdot a_i)"_tex(bind<"a">(a));
+    CHECK(s[2] == doctest::Approx(4.5));
+}
+
+TEST_CASE("ct: agrees with the runtime tex::Evaluator where both apply") {
+    TypedTensor<double, "i", "j"> a{{2, 3}, iota(6)};
+    TypedTensor<double, "j", "k"> b{{3, 4}, iota(12, -3)};
+    auto c = R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex(bind<"a">(a), bind<"b">(b));
+
+    tensor::tex::Evaluator<double> ev;
+    ev.bind("a", a.to_dynamic());
+    ev.bind("b", b.to_dynamic());
+    auto ref = ev.evaluate(tensor::tex::parse(R"(\sum_{j} {a_{ij} b_{jk}})"));
+    REQUIRE(ref.size() == c.size());
+    auto refT = TypedTensor<double, "i", "k">::from_dynamic(ref);
+    for (std::size_t n = 0; n < c.size(); ++n) CHECK(c[n] == doctest::Approx(refT[n]));
+}
+
+TEST_CASE("ct: the same analyzer runs at run time (gradual path)") {
+    std::map<std::string, DynamicTensor<double>, std::less<>> env;
+    env.emplace("x", DynamicTensor<double>(DynamicShape{Axis{"b", 2}, Axis{"c", 3}}, iota(6)));
+    auto l = tensor::tex::ct::evaluate_dynamic<double>(R"(l_{b} = \sum_{c} x_{b,c})", env);
+    CHECK(l[0] == 6);
+    CHECK(l[1] == 15);
+    // Every compile-time check has a run-time counterpart.
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(l_{b} = \sum_{b} x_{b,c})", env),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(l_{b} = \sum_{c} x_{b,k})", env),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(l_{b} = \sum_{c} y_{b,c})", env),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(l_{b} = \sum_{c} x_{b,c} +)", env),
+                    std::invalid_argument);
+}
+
+TEST_CASE("ct: extent mismatch on a shared name is a run-time error") {
+    TypedTensor<double, "i"> a{{2}, {1, 2}};
+    TypedTensor<double, "i"> b{{3}, {1, 2, 3}};
+    CHECK_THROWS_AS(R"(c_i = a_i + b_i)"_tex(bind<"a">(a), bind<"b">(b)), std::invalid_argument);
+}
+
+TEST_CASE("TypedTensor::from_dynamic permutes by name and checks the label set") {
+    DynamicTensor<double> d(DynamicShape{Axis{"j", 3}, Axis{"i", 2}}, iota(6));  // stored (j, i)
+    auto t = TypedTensor<double, "i", "j">::from_dynamic(d);                    // want (i, j)
+    CHECK(t[0] == 1);  // (i0, j0) = d(j0, i0)
+    CHECK(t[1] == 3);  // (i0, j1) = d(j1, i0)
+    CHECK(t[3] == 2);  // (i1, j0) = d(j0, i1)
+    // Round trip.
+    auto back = TypedTensor<double, "i", "j">::from_dynamic(t.to_dynamic());
+    for (std::size_t n = 0; n < t.size(); ++n) CHECK(back[n] == t[n]);
+    // Label set mismatch and rank mismatch throw.
+    DynamicTensor<double> other(DynamicShape{Axis{"i", 2}, Axis{"k", 3}}, iota(6));
+    using IJ = TypedTensor<double, "i", "j">;
+    CHECK_THROWS_AS(IJ::from_dynamic(other), std::invalid_argument);
+    DynamicTensor<double> rank1(DynamicShape{Axis{"i", 2}}, iota(2));
+    CHECK_THROWS_AS(IJ::from_dynamic(rank1), std::invalid_argument);
+}
