@@ -79,3 +79,20 @@ jobs:
           grep -qx 'L = 0.0723713' <<<"$out"
           grep -qx 'iterations: 200' <<<"$out"
           echo "OK: the document ran and its loss matches numpy"
+
+      - name: Run an indented algorithm (nested iterations, fixed stage index, recording)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Classical Runge-Kutta written the way a paper writes it: an outer
+          # iteration over time steps, an inner one over stages s whose index is
+          # fixed inside (a_{s,m}, K_{s,l}), and x recorded at every step. The
+          # result must match numpy (cos 1 to RK4 accuracy: 0.540303).
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/runge_kutta_oscillator.lyx \
+            --program --output "$RUNNER_TEMP/rk4.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rk4.cpp" -o "$RUNNER_TEMP/rk4"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/rk4" "$RUNNER_TEMP/rk4out")
+          echo "$out"
+          grep -qx 'c = 0.540303' <<<"$out"
+          test "$(wc -l < lyx-export/fixtures/program/trajectory.csv)" -eq 11
+          echo "OK: nested iterations ran and match numpy"

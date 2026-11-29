@@ -62,6 +62,16 @@ algorithm, in math insets next to the equations:
 | `t = 1, \ldots, 500` | iterate the statements that follow, up to the last update, 500 times |
 | `z_{n,c} = \sum_{f} X_{n,f} W_{f,c} + b_{c}` | a definition, checked by the compiler |
 | `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
+| `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
+
+An iteration's body can also be marked by indentation, the way an algorithm is
+written: put the iteration in a list item (`Enumerate`) and its statements in
+deeper paragraphs; iterations nest. Inside `s = 1, \ldots, 12`, the index `s`
+is a fixed number, not an axis: `a_{s,m}` is row `s` of `a`, and
+`K_{n,s,l} \leftarrow \ldots` writes slice `s` of `K` (matched to `K`'s axes by
+position). This is how an explicit Runge–Kutta method is written in a paper,
+and it runs as written. A CSV file of rank 3 or more starts with a
+`# shape: a,b,c` line followed by the values in row-major order.
 
 ```bash
 python lyx-export/lyx_to_tex.py paper.lyx --program --output paper.cpp
@@ -76,9 +86,11 @@ file or an axis whose extent disagrees between two data files stops the run
 with the line of the condition. Other formulas are prose and are ignored.
 
 [`fixtures/program/softmax_regression.lyx`](./fixtures/program/softmax_regression.lyx)
-is a complete example (softmax regression by gradient descent on six points);
-CI runs it and compares the loss with the value computed by numpy.
-The runtime support (`load_csv`, `fill`, `report`) is
+is a complete example (softmax regression by gradient descent on six points), and
+[`fixtures/program/runge_kutta_oscillator.lyx`](./fixtures/program/runge_kutta_oscillator.lyx)
+an indented one (classical Runge–Kutta with a stage loop and a recorded
+trajectory); CI runs both and compares the results with numpy.
+The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`) is
 [`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
 
 ## Use it as a LyX plugin (recommended)

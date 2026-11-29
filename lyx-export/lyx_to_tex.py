@@ -40,15 +40,21 @@ INSET_END = "\\end_inset"
 class Formula:
     body: str          # raw LaTeX between the delimiters
     line_no: int       # 1-based line number of the begin marker
+    depth: int = 0     # paragraph nesting depth (LyX \begin_deeper)
 
 
 def extract_formulas(lines: List[str]) -> List[Formula]:
     """Find every Formula inset in a LyX file's lines and return the
     LaTeX bodies. Whitespace inside the body is preserved."""
     formulas: List[Formula] = []
+    depth = 0
     i = 0
     while i < len(lines):
         line = lines[i].rstrip("\n")
+        if line.startswith("\\begin_deeper"):
+            depth += 1
+        elif line.startswith("\\end_deeper"):
+            depth -= 1
         if line.startswith(INSET_BEGIN):
             # The header is followed by lines containing the formula
             # body until the matching ``\\end_inset``.
@@ -70,7 +76,7 @@ def extract_formulas(lines: List[str]) -> List[Formula]:
             # so the body is bare LaTeX.
             body = _strip_math_delimiters(body)
             if body:
-                formulas.append(Formula(body=body, line_no=begin_line))
+                formulas.append(Formula(body=body, line_no=begin_line, depth=depth))
         i += 1
     return formulas
 
