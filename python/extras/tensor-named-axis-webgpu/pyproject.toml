@@ -27,7 +27,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "tensor-named-axis-webgpu"
-version = "0.1.0+dev"
+version = "0.2.0"
 description = "Dawn/WebGPU KernelBackend adapter for tensor-named-axis (Phase 6.5 extras companion; ADR-0019)."
 authors = [
     { name = "uyuutosa" },
@@ -53,7 +53,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
 dependencies = [
-    "tensor-named-axis==0.1.0+dev",
+    "tensor-named-axis==0.2.0",
     "numpy>=1.20",
 ]
 
