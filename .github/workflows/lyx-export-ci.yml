@@ -15,11 +15,13 @@ on:
     branches: [develop, main]
     paths:
       - 'lyx-export/**'
+      - 'include/tensor/tex/**'
       - '.github/workflows/lyx-export-ci.yml'
   pull_request:
     branches: [develop, main]
     paths:
       - 'lyx-export/**'
+      - 'include/tensor/tex/**'
       - '.github/workflows/lyx-export-ci.yml'
 
 concurrency:
@@ -47,3 +49,16 @@ jobs:
           # translator emits and the golden file contains, so diff the stream.)
           diff -u <(python3 lyx-export/lyx_to_tex.py lyx-export/example.lyx) lyx-export/example.cpp.expected
           echo "OK: lyx_to_tex.py output matches example.cpp.expected"
+
+      - name: Checked export of a file written by LyX itself
+        shell: bash
+        run: |
+          set -euo pipefail
+          # LyX writes the start of a formula on the header line
+          # ("\begin_inset Formula \["); the hand-written example above does
+          # not, so this fixture (produced by LyX 2.3's tex2lyx) covers it.
+          diff -u <(python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/lyx23_native.lyx --checked) \
+                  lyx-export/fixtures/lyx23_native.checked.cpp.expected
+          # The checked output must compile: every equation passes the checker.
+          g++ -std=c++20 -fsyntax-only -Iinclude -x c++ lyx-export/fixtures/lyx23_native.checked.cpp.expected
+          echo "OK: checked export of a native LyX file matches and compiles"

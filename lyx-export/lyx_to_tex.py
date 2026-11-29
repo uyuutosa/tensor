@@ -53,8 +53,12 @@ def extract_formulas(lines: List[str]) -> List[Formula]:
             # The header is followed by lines containing the formula
             # body until the matching ``\\end_inset``.
             begin_line = i + 1
+            # LyX itself writes the start of the formula on the header line
+            # ("\begin_inset Formula $x$" or "\begin_inset Formula \["); keep
+            # that remainder as the first body line.
+            head = line[len(INSET_BEGIN):].strip()
             i += 1
-            body_lines: List[str] = []
+            body_lines: List[str] = [head] if head else []
             while i < len(lines):
                 cur = lines[i].rstrip("\n")
                 if cur.startswith(INSET_END):
