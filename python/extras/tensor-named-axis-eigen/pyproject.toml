@@ -89,15 +89,15 @@ build-verbosity = 1
 test-command = 'python -c "import tensor; assert \"eigen\" in tensor.list_available_backends(), tensor.list_available_backends()"'
 
 [tool.cibuildwheel.linux]
-# manylinux2014 includes Eigen3 via the `eigen3-devel` epel package on
-# CentOS 7; pip-install-from-source path picks it up via CMake's
+# manylinux_2_28 (AlmaLinux 8) provides Eigen3 as `eigen3-devel`; on
+# older images the pip-install-from-source path picks it up via CMake's
 # find_package. The cibuildwheel `before-all` step explicitly installs
 # it to short-circuit the CMake lookup.
 before-all = "yum install -y eigen3-devel || true; apt-get update && apt-get install -y libeigen3-dev || true"
-manylinux-x86_64-image = "manylinux2014"
+manylinux-x86_64-image = "manylinux_2_28"
 
 [tool.cibuildwheel.macos]
-# Homebrew Eigen3 — preinstalled on macos-13 / macos-14 GitHub runners.
+# Homebrew Eigen3 — installed on the macos-15 / macos-15-intel runners.
 before-all = "brew install eigen || true"
 
 [tool.cibuildwheel.windows]
