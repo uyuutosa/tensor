@@ -1088,57 +1088,61 @@ struct typed_traits<core::TypedTensor<T, L...>> : std::true_type {
     }
 };
 
+// Binding checks (C5, C6). Written with helper templates rather than nested
+// generic lambdas over parameter packs: GCC 11 ICEs on the latter
+// (tsubst_pack_expansion).
+template <core::FixedString S, class... B>
+struct binding_checker {
+    static constexpr Equation const& E = equation_of<S>;
+    static constexpr std::size_t N = sizeof...(B);
+    static constexpr std::array<std::string_view, N> names{B::name.view()...};
+
+    [[nodiscard]] static constexpr std::size_t count(std::string_view nm) {
+        std::size_t c = 0;
+        for (auto v : names) c += (v == nm);
+        return c;
+    }
+    [[nodiscard]] static constexpr bool bound(std::string_view nm) { return count(nm) > 0; }
+
+    template <class Bi>
+    static constexpr void check_duplicate() {
+        if constexpr (count(Bi::name.view()) > 1) (void)sizeof(error::name_bound_twice<Bi::name>);
+    }
+    template <std::size_t V>
+    static constexpr void check_variable_bound() {
+        if constexpr (V < E.nvars) {
+            if constexpr (!bound(E.vars[V].view())) (void)sizeof(error::unbound_variable<fs<E.vars[V]>>);
+        }
+    }
+    template <class Bi>
+    static constexpr void check_labels() {
+        constexpr int slot = E.var_slot(make_name(Bi::name.view()));
+        if constexpr (slot < 0) {
+            (void)sizeof(error::bound_name_not_in_equation<Bi::name>);
+        } else {
+            using Tn = std::remove_cvref_t<decltype(std::declval<Bi>().tensor)>;
+            static_assert(typed_traits<Tn>::value,
+                          "tex: compile-time binding requires a TypedTensor (use evaluate_dynamic for DynamicTensor)");
+            if constexpr (!E.var_idx[slot].same_set(typed_traits<Tn>::labels())) {
+                (void)sizeof(error::subscript_does_not_match_tensor_labels<
+                             Bi::name, fs<join<E.var_idx[slot]>()>, fs<join<typed_traits<Tn>::labels()>()>>);
+            }
+        }
+    }
+    template <std::size_t... V>
+    static constexpr void check_all_variables(std::index_sequence<V...>) {
+        (check_variable_bound<V>(), ...);
+    }
+    static constexpr void run() {
+        (check_duplicate<B>(), ...);
+        check_all_variables(std::make_index_sequence<kMaxVars>{});
+        (check_labels<B>(), ...);
+    }
+};
+
 template <core::FixedString S, class... B>
 constexpr void check_bindings() {
-    constexpr Equation const& E = equation_of<S>;
-    constexpr std::array<std::string_view, sizeof...(B)> names{B::name.view()...};
-    // name bound twice
-    [&]<std::size_t... I>(std::index_sequence<I...>) {
-        (([&] {
-             constexpr std::string_view nm = names[I];
-             constexpr std::size_t dup = [&] {
-                 std::size_t c = 0;
-                 for (auto v : names) c += (v == nm);
-                 return c;
-             }();
-             if constexpr (dup > 1) (void)sizeof(error::name_bound_twice<fs<make_name(nm)>>);
-         }()),
-         ...);
-    }(std::index_sequence_for<B...>{});
-    // every equation variable is bound
-    [&]<std::size_t... V>(std::index_sequence<V...>) {
-        (([&] {
-             if constexpr (V < E.nvars) {
-                 constexpr bool found = [&] {
-                     for (auto v : names) {
-                         if (v == E.vars[V].view()) return true;
-                     }
-                     return false;
-                 }();
-                 if constexpr (!found) (void)sizeof(error::unbound_variable<fs<E.vars[V]>>);
-             }
-         }()),
-         ...);
-    }(std::make_index_sequence<kMaxVars>{});
-    // every bound name occurs, with a matching label set
-    (([&] {
-         constexpr Name nm = make_name(B::name.view());
-         constexpr int slot = E.var_slot(nm);
-         if constexpr (slot < 0) {
-             (void)sizeof(error::bound_name_not_in_equation<B::name>);
-         } else {
-             using Tn = std::remove_cvref_t<decltype(std::declval<B>().tensor)>;
-             static_assert(typed_traits<Tn>::value,
-                           "tex: compile-time binding requires a TypedTensor (use evaluate_dynamic for DynamicTensor)");
-             constexpr IndexSet want = E.var_idx[slot];
-             constexpr IndexSet have = typed_traits<Tn>::labels();
-             if constexpr (!want.same_set(have)) {
-                 (void)sizeof(error::subscript_does_not_match_tensor_labels<B::name, fs<join<want>()>,
-                                                                            fs<join<have>()>>);
-             }
-         }
-     }()),
-     ...);
+    binding_checker<S, B...>::run();
 }
 
 template <class T, core::FixedString S, std::size_t... I>
