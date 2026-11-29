@@ -28,6 +28,7 @@ add_executable(tensor_tests
     test_autograd_div.cpp
     test_autograd_reduce.cpp
     test_tex_static.cpp
+    test_tex_program.cpp
 )
 
 target_link_libraries(tensor_tests

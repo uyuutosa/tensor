@@ -62,3 +62,20 @@ jobs:
           # The checked output must compile: every equation passes the checker.
           g++ -std=c++20 -fsyntax-only -Iinclude -x c++ lyx-export/fixtures/lyx23_native.checked.cpp.expected
           echo "OK: checked export of a native LyX file matches and compiles"
+
+      - name: Run a document as a program (--program)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The fixture is a short paper: data files, initial values, an
+          # iteration and equations. It is turned into a program, compiled
+          # (every equation index-checked) and run; the loss must match the
+          # value computed independently with numpy (0.0723713).
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/softmax_regression.lyx \
+            --program --output "$RUNNER_TEMP/prog.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/prog.cpp" -o "$RUNNER_TEMP/prog"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/prog" "$RUNNER_TEMP/out")
+          echo "$out"
+          grep -qx 'L = 0.0723713' <<<"$out"
+          grep -qx 'iterations: 200' <<<"$out"
+          echo "OK: the document ran and its loss matches numpy"
