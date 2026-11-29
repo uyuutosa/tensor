@@ -66,9 +66,9 @@
 
 namespace tensor::tex::ct {
 
-inline constexpr std::size_t kMaxName = 24;    // characters per name
-inline constexpr std::size_t kMaxIdx = 12;     // indices per set
-inline constexpr std::size_t kMaxNodes = 96;   // AST nodes per equation
+inline constexpr std::size_t kMaxName = 16;    // characters per name (incl. terminator slot)
+inline constexpr std::size_t kMaxIdx = 8;      // indices per set
+inline constexpr std::size_t kMaxNodes = 48;   // AST nodes per equation
 inline constexpr std::size_t kMaxVars = 16;    // distinct variables
 
 // ─── Small structural value types (usable as NTTP members) ───────────────
@@ -650,6 +650,12 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
     return eq;
 }
 
+// The analysed equation of a source string, computed once per string by the
+// compiler. Templates below are keyed on the string S, never on the (large)
+// Equation value, so it is not copied into template arguments.
+template <core::FixedString S>
+inline constexpr Equation equation_of = analyze(S.view());
+
 // Human-readable message (used for runtime exceptions and documentation).
 [[nodiscard]] inline std::string describe(Equation const& eq) {
     auto list = [](IndexSet const& s) {
@@ -768,8 +774,9 @@ template <IndexSet S>
     return r;
 }
 
-template <Equation E, core::FixedString S>
+template <core::FixedString S>
 constexpr void report() {
+    constexpr Equation const& E = equation_of<S>;
     if constexpr (E.error == Error::Syntax) {
         constexpr std::string_view v = S.view();
         constexpr Name c = [&] {
@@ -1018,6 +1025,13 @@ core::DynamicTensor<T> evaluate(Equation const& eq, Lookup const& lookup) {
     return core::DynamicTensor<T>(core::DynamicShape(std::move(axes)), std::move(out.data));
 }
 
+template <class T>
+core::DynamicTensor<T> evaluate_env(Equation const& eq,
+                                    std::map<std::string, core::DynamicTensor<T>, std::less<>> const& env) {
+    auto lookup = [&env](std::string_view nm) { return from_dynamic(env.find(nm)->second); };
+    return evaluate<T>(eq, lookup);
+}
+
 }  // namespace detail
 
 // ─── Compile-time binding ────────────────────────────────────────────────
@@ -1047,8 +1061,9 @@ struct typed_traits<core::TypedTensor<T, L...>> : std::true_type {
     }
 };
 
-template <Equation E, class... B>
+template <core::FixedString S, class... B>
 constexpr void check_bindings() {
+    constexpr Equation const& E = equation_of<S>;
     constexpr std::array<std::string_view, sizeof...(B)> names{B::name.view()...};
     // name bound twice
     [&]<std::size_t... I>(std::index_sequence<I...>) {
@@ -1099,11 +1114,11 @@ constexpr void check_bindings() {
      ...);
 }
 
-template <class T, Equation E, std::size_t... I>
-auto result_type_impl(std::index_sequence<I...>) -> core::TypedTensor<T, fs<E.lhs_idx.items[I]>...>;
+template <class T, core::FixedString S, std::size_t... I>
+auto result_type_impl(std::index_sequence<I...>) -> core::TypedTensor<T, fs<equation_of<S>.lhs_idx.items[I]>...>;
 
-template <class T, Equation E>
-using result_t = decltype(result_type_impl<T, E>(std::make_index_sequence<E.lhs_idx.n>{}));
+template <class T, core::FixedString S>
+using result_t = decltype(result_type_impl<T, S>(std::make_index_sequence<equation_of<S>.lhs_idx.n>{}));
 
 }  // namespace detail
 
@@ -1111,22 +1126,22 @@ using result_t = decltype(result_type_impl<T, E>(std::make_index_sequence<E.lhs_
 // analysed Equation is a static constexpr member, i.e. part of the type.
 template <core::FixedString S>
 struct Formula {
-    static constexpr Equation equation = analyze(S.view());
+    static constexpr Equation const& equation = equation_of<S>;
     static constexpr std::string_view source = S.view();
 
     // Bind TypedTensors by name and evaluate. Returns TypedTensor<T, LHS...>.
     template <class First, class... Rest>
     auto operator()(First const& first, Rest const&... rest) const {
-        constexpr Equation E = equation;
-        detail::check_bindings<E, First, Rest...>();
+        constexpr Equation const& E = equation_of<S>;
+        detail::check_bindings<S, First, Rest...>();
         using T = typename detail::typed_traits<
             std::remove_cvref_t<decltype(std::declval<First>().tensor)>>::value_type;
         std::map<std::string, core::DynamicTensor<T>, std::less<>> env;
         env.emplace(std::string(First::name.view()), first.tensor.to_dynamic());
         (env.emplace(std::string(Rest::name.view()), rest.tensor.to_dynamic()), ...);
-        auto lookup = [&](std::string_view nm) { return detail::from_dynamic(env.find(nm)->second); };
-        core::DynamicTensor<T> d = detail::evaluate<T>(E, lookup);
-        using R = detail::result_t<T, E>;
+        // Shared by every equation with element type T (not instantiated per S).
+        core::DynamicTensor<T> d = detail::evaluate_env<T>(E, env);
+        using R = detail::result_t<T, S>;
         return R::from_dynamic(d);
     }
 };
@@ -1135,8 +1150,7 @@ namespace literals {
 
 template <core::FixedString S>
 consteval auto operator""_tex() {
-    constexpr Equation e = analyze(S.view());
-    if constexpr (!e.ok()) detail::report<e, S>();
+    if constexpr (!equation_of<S>.ok()) detail::report<S>();
     return Formula<S>{};
 }
 
@@ -1169,8 +1183,7 @@ core::DynamicTensor<T> evaluate_dynamic(std::string_view src,
             throw std::invalid_argument("tex: bound name '" + k + "' does not occur on the right-hand side");
         }
     }
-    auto lookup = [&](std::string_view nm) { return detail::from_dynamic(env.find(nm)->second); };
-    return detail::evaluate<T>(eq, lookup);
+    return detail::evaluate_env<T>(eq, env);
 }
 
 }  // namespace tensor::tex::ct
