@@ -876,6 +876,54 @@ void for_each_index(std::vector<std::size_t> const& extents, F&& f) {
     }
 }
 
+// Iterate over all multi-indices of `extents`, calling f(offsets) where
+// offsets[k] = sum_d idx[d] * strides[k][d]. The innermost axis runs as a
+// tight loop with constant stride increments, and the outer axes advance the
+// offsets incrementally, so the cost per element does not grow with the rank.
+template <std::size_t K, class F>
+void for_each_strided(std::vector<std::size_t> const& extents,
+                      std::array<std::vector<std::size_t>, K> const& strides, F&& f) {
+    std::size_t const R = extents.size();
+    std::array<std::size_t, K> base{};
+    if (R == 0) {
+        f(base);
+        return;
+    }
+    if (product(extents) == 0) return;
+    std::size_t const inner = extents[R - 1];
+    std::array<std::size_t, K> step{};
+    for (std::size_t k = 0; k < K; ++k) step[k] = strides[k][R - 1];
+    std::vector<std::size_t> idx(R - 1, 0);
+    for (;;) {
+        std::array<std::size_t, K> off = base;
+        for (std::size_t t = 0; t < inner; ++t) {
+            f(off);
+            for (std::size_t k = 0; k < K; ++k) off[k] += step[k];
+        }
+        std::size_t d = R - 1;
+        bool done = true;
+        while (d > 0) {
+            --d;
+            ++idx[d];
+            for (std::size_t k = 0; k < K; ++k) base[k] += strides[k][d];
+            if (idx[d] < extents[d]) {
+                done = false;
+                break;
+            }
+            for (std::size_t k = 0; k < K; ++k) base[k] -= strides[k][d] * extents[d];
+            idx[d] = 0;
+        }
+        if (done) return;
+    }
+}
+
+// Row-major strides of `extents`.
+[[nodiscard]] inline std::vector<std::size_t> row_major(std::vector<std::size_t> const& extents) {
+    std::vector<std::size_t> s(extents.size(), 1);
+    for (std::size_t k = extents.size(); k-- > 1;) s[k - 1] = s[k] * extents[k];
+    return s;
+}
+
 // Strides of `src` laid out against the axis order of `target` (0 for axes
 // src does not have — broadcast).
 template <class T>
@@ -909,14 +957,11 @@ NamedArray<T> broadcast_binary(NamedArray<T> const& a, NamedArray<T> const& b, O
     auto sa = strides_against(a, r.labels);
     auto sb = strides_against(b, r.labels);
     r.data.resize(product(r.extents));
-    for_each_index(r.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
-        std::size_t ia = 0, ib = 0;
-        for (std::size_t k = 0; k < idx.size(); ++k) {
-            ia += idx[k] * sa[k];
-            ib += idx[k] * sb[k];
-        }
-        r.data[flat] = op(a.data[ia], b.data[ib]);
-    });
+    T* out = r.data.data();
+    T const* pa = a.data.data();
+    T const* pb = b.data.data();
+    for_each_strided<3>(r.extents, {row_major(r.extents), sa, sb},
+                        [&](std::array<std::size_t, 3> const& o) { out[o[0]] = op(pa[o[1]], pb[o[2]]); });
     return r;
 }
 
@@ -931,11 +976,10 @@ NamedArray<T> sum_over(NamedArray<T> const& a, IndexSet const& bound) {
     }
     r.data.assign(product(r.extents), T{});
     auto sr = strides_against(r, a.labels);
-    for_each_index(a.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
-        std::size_t ir = 0;
-        for (std::size_t k = 0; k < idx.size(); ++k) ir += idx[k] * sr[k];
-        r.data[ir] += a.data[flat];
-    });
+    T* out = r.data.data();
+    T const* pa = a.data.data();
+    for_each_strided<2>(a.extents, {row_major(a.extents), sr},
+                        [&](std::array<std::size_t, 2> const& o) { out[o[1]] += pa[o[0]]; });
     return r;
 }
 
@@ -946,11 +990,10 @@ NamedArray<T> permute_to(NamedArray<T> const& a, std::vector<std::string> const&
     for (auto const& l : order) r.extents.push_back(a.extents[a.find(l)]);
     auto sa = strides_against(a, order);
     r.data.resize(product(r.extents));
-    for_each_index(r.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
-        std::size_t ia = 0;
-        for (std::size_t k = 0; k < idx.size(); ++k) ia += idx[k] * sa[k];
-        r.data[flat] = a.data[ia];
-    });
+    T* out = r.data.data();
+    T const* pa = a.data.data();
+    for_each_strided<2>(r.extents, {row_major(r.extents), sa},
+                        [&](std::array<std::size_t, 2> const& o) { out[o[0]] = pa[o[1]]; });
     return r;
 }
 
@@ -983,16 +1026,102 @@ NamedArray<T> sum_of_product(NamedArray<T> const& a, NamedArray<T> const& b, Ind
     auto sa = strides_against(a, all);
     auto sb = strides_against(b, all);
     auto sr = strides_against(r, all);
-    for_each_index(ext, [&](std::size_t, std::vector<std::size_t> const& idx) {
-        std::size_t ia = 0, ib = 0, ir = 0;
-        for (std::size_t k = 0; k < idx.size(); ++k) {
-            ia += idx[k] * sa[k];
-            ib += idx[k] * sb[k];
-            ir += idx[k] * sr[k];
-        }
-        r.data[ir] += a.data[ia] * b.data[ib];
-    });
+    T* out = r.data.data();
+    T const* pa = a.data.data();
+    T const* pb = b.data.data();
+    for_each_strided<3>(ext, {sr, sa, sb},
+                        [&](std::array<std::size_t, 3> const& o) { out[o[0]] += pa[o[1]] * pb[o[2]]; });
     return r;
+}
+
+// Fused \sum over a product of any number of factors: iterate the union of
+// their axes once, without materialising any partial product.
+template <class T>
+NamedArray<T> sum_of_factors(std::vector<NamedArray<T>> const& fs, IndexSet const& bound) {
+    std::vector<std::string> all;
+    std::vector<std::size_t> ext;
+    for (auto const& f : fs) {
+        for (std::size_t j = 0; j < f.labels.size(); ++j) {
+            std::size_t i = 0;
+            for (; i < all.size(); ++i) {
+                if (all[i] == f.labels[j]) break;
+            }
+            if (i == all.size()) {
+                all.push_back(f.labels[j]);
+                ext.push_back(f.extents[j]);
+            } else if (ext[i] != f.extents[j]) {
+                throw std::invalid_argument("tex: extent mismatch on axis '" + f.labels[j] + "'");
+            }
+        }
+    }
+    NamedArray<T> r;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (!bound.contains(make_name(all[i]))) {
+            r.labels.push_back(all[i]);
+            r.extents.push_back(ext[i]);
+        }
+    }
+    r.data.assign(product(r.extents), T{});
+    std::size_t const R = all.size();
+    std::size_t const K = fs.size();
+    // strides[d][k]: stride of operand k (0 = result) along axis d.
+    std::vector<std::size_t> st((K + 1) * R);
+    {
+        auto sr = strides_against(r, all);
+        for (std::size_t d = 0; d < R; ++d) st[d * (K + 1)] = sr[d];
+        for (std::size_t k = 0; k < K; ++k) {
+            auto sk = strides_against(fs[k], all);
+            for (std::size_t d = 0; d < R; ++d) st[d * (K + 1) + k + 1] = sk[d];
+        }
+    }
+    std::vector<T const*> src(K);
+    for (std::size_t k = 0; k < K; ++k) src[k] = fs[k].data.data();
+    T* out = r.data.data();
+    if (product(ext) == 0) return r;
+    std::vector<std::size_t> base(K + 1, 0), off(K + 1), idx(R, 0);
+    std::size_t const inner = R ? ext[R - 1] : 1;
+    std::size_t const* step = R ? &st[(R - 1) * (K + 1)] : nullptr;
+    for (;;) {
+        off = base;
+        for (std::size_t t = 0; t < inner; ++t) {
+            T v = src[0][off[1]];
+            for (std::size_t k = 1; k < K; ++k) v *= src[k][off[k + 1]];
+            out[off[0]] += v;
+            if (step) {
+                for (std::size_t k = 0; k <= K; ++k) off[k] += step[k];
+            }
+        }
+        if (R < 2) return r;
+        std::size_t d = R - 1;
+        bool done = true;
+        while (d > 0) {
+            --d;
+            ++idx[d];
+            for (std::size_t k = 0; k <= K; ++k) base[k] += st[d * (K + 1) + k];
+            if (idx[d] < ext[d]) {
+                done = false;
+                break;
+            }
+            for (std::size_t k = 0; k <= K; ++k) base[k] -= st[d * (K + 1) + k] * ext[d];
+            idx[d] = 0;
+        }
+        if (done) return r;
+    }
+}
+
+template <class T, class Lookup>
+NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup);
+
+// Collect the factors of a (possibly nested) product.
+template <class T, class Lookup>
+void collect_factors(Equation const& eq, int id, Lookup const& lookup, std::vector<NamedArray<T>>& out) {
+    Node const& n = eq.nodes[id];
+    if (n.kind == Kind::Mul) {
+        collect_factors<T>(eq, n.a, lookup, out);
+        collect_factors<T>(eq, n.b, lookup, out);
+    } else {
+        out.push_back(eval_node<T>(eq, id, lookup));
+    }
 }
 
 template <class T, class Lookup>
@@ -1032,8 +1161,10 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         case Kind::Sum: {
             Node const& body = eq.nodes[n.a];
             if (body.kind == Kind::Mul) {
-                return sum_of_product(eval_node<T>(eq, body.a, lookup), eval_node<T>(eq, body.b, lookup),
-                                      n.idx);
+                std::vector<NamedArray<T>> factors;
+                collect_factors<T>(eq, n.a, lookup, factors);
+                if (factors.size() == 2) return sum_of_product(factors[0], factors[1], n.idx);
+                return sum_of_factors(factors, n.idx);
             }
             return sum_over(eval_node<T>(eq, n.a, lookup), n.idx);
         }

@@ -73,3 +73,42 @@ TEST_CASE("program: report writes a tensor to CSV") {
     std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(all == "1,2\n3,4\n");
 }
+
+TEST_CASE("program: slice and assign_slice follow the named axis") {
+    tp::Extents ext;
+    auto a = tp::load_csv<double, "s", "m">(ext, write_temp("a.csv", "1,2,3\n4,5,6\n"), "doc.lyx:1");
+    auto row = tp::slice<double, "m">(a, "s", 1, "doc.lyx:2");
+    auto rd = row.to_dynamic();
+    CHECK(rd[0] == doctest::Approx(4.0));
+    CHECK(rd[2] == doctest::Approx(6.0));
+    auto col = tp::slice<double, "s">(a, "m", 2, "doc.lyx:3");
+    CHECK(col.to_dynamic()[1] == doctest::Approx(6.0));
+    CHECK_THROWS_WITH_AS((tp::slice<double, "m">(a, "s", 2, "doc.lyx:4")),
+                         doctest::Contains("doc.lyx:4: index s = 3 is past its extent 2"), std::runtime_error);
+
+    tensor::core::TypedTensor<double, "m"> v({3}, {7, 8, 9});
+    tp::assign_slice(a, "s", 0, v, "doc.lyx:5");
+    auto ad = a.to_dynamic();
+    CHECK(ad[0] == doctest::Approx(7.0));
+    CHECK(ad[2] == doctest::Approx(9.0));
+    CHECK(ad[3] == doctest::Approx(4.0));  // the other slice is untouched
+}
+
+TEST_CASE("program: a rank-3 CSV needs its shape line") {
+    tp::Extents ext;
+    auto e = tp::load_csv<double, "i", "j", "l">(ext, write_temp("e.csv", "# shape: 2,1,2\n1\n2\n3\n4\n"), "doc.lyx:1");
+    CHECK(e.to_dynamic()[3] == doctest::Approx(4.0));
+    CHECK_THROWS_WITH_AS((tp::load_csv<double, "p", "q", "r">(ext, write_temp("f.csv", "1\n2\n"), "doc.lyx:2")),
+                         doctest::Contains("needs a '# shape:' line"), std::runtime_error);
+}
+
+TEST_CASE("program: Recorder appends one line per write") {
+    auto path = (std::filesystem::temp_directory_path() / "tensor_tex_program_rec.csv").string();
+    tp::Recorder rec;
+    tensor::core::TypedTensor<double, "l"> x({2}, {1, 2});
+    rec.write(path, x, "doc.lyx:1");
+    rec.write(path, x, "doc.lyx:1");
+    std::ifstream in(path);
+    std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(all == "# shape: 2  labels: l\n1,2\n1,2\n");
+}

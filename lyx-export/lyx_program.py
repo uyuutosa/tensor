@@ -15,6 +15,14 @@ algorithm written the way a paper writes one:
 - ``W_{f,c} \\leftarrow W_{f,c} - \\eta G_{f,c}`` — an update. Its right-hand
   side is checked the same way (an equation may not use its own left-hand
   variable, so the check runs on a renamed left-hand side).
+- ``x_{n,l} \\rightarrow \\text{orbit.csv}`` — record: append the tensor to a
+  CSV file each time the statement runs.
+
+An iteration's body is the deeper paragraphs after it when the document is
+indented (an algorithm in a list); iterations then nest. Inside an iteration
+over ``s``, the index ``s`` is fixed: ``a_{s,m}`` binds row ``s`` of ``a`` and
+``K_{n,s,l} \\leftarrow ...`` writes slice ``s`` of ``K`` (explicit
+Runge–Kutta stages, as a paper writes them).
 
 Any other formula is prose and is ignored. The program prints every scalar it
 computes and writes the learned parameters and the tensors defined after the
@@ -31,7 +39,7 @@ GREEK = {
     "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta",
     "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "upsilon", "phi",
     "varphi", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma",
-    "Phi", "Psi", "Omega",
+    "Phi", "Psi", "Omega", "ell",
 }
 WRAPPED_NAME = {"mathrm", "mathbf", "text", "operatorname"}
 WRAPPED_INDEX = {"mathsf", "mathrm", "text", "name", "mathit"}
@@ -61,6 +69,8 @@ class Stmt:
     path: str = ""
     value: str = ""
     count: int = 0
+    letter: str = ""
+    depth: int = 0
     uses: List[str] = field(default_factory=list)
 
 
@@ -164,9 +174,15 @@ def classify(formulas) -> List[Stmt]:
     stmts: List[Stmt] = []
     for f in formulas:
         body = f.body.strip()
+        depth = getattr(f, "depth", 0)
         m = LOOP_RE.match(body)
         if m:
-            stmts.append(Stmt("loop", f.line_no, body, count=int(m.group(2))))
+            stmts.append(Stmt("loop", f.line_no, body, count=int(m.group(2)), letter=m.group(1), depth=depth))
+            continue
+        w = re.split(r"\\(?:rightarrow|to)(?![A-Za-z])", body, maxsplit=1)
+        if len(w) == 2 and TEXT_RE.match(w[1].strip()):
+            path = TEXT_RE.match(w[1].strip()).group(1).replace("\\_", "_").strip()
+            stmts.append(Stmt("write", f.line_no, body, target=_target(w[0], f.line_no), path=path, depth=depth))
             continue
         if "\\leftarrow" in body:
             lhs, rhs = body.split("\\leftarrow", 1)
@@ -175,18 +191,18 @@ def classify(formulas) -> List[Stmt]:
             t = TEXT_RE.match(rhs)
             if t:
                 path = t.group(1).replace("\\_", "_").strip()
-                stmts.append(Stmt("load", f.line_no, body, target=tgt, path=path))
+                stmts.append(Stmt("load", f.line_no, body, target=tgt, path=path, depth=depth))
             elif NUMBER_RE.match(rhs):
-                stmts.append(Stmt("fill", f.line_no, body, target=tgt, value=rhs))
+                stmts.append(Stmt("fill", f.line_no, body, target=tgt, value=rhs, depth=depth))
             else:
                 uses = [v.name for v in scan_vars(rhs)]
-                stmts.append(Stmt("update", f.line_no, body, target=tgt, rhs=rhs, uses=uses))
+                stmts.append(Stmt("update", f.line_no, body, target=tgt, rhs=rhs, uses=uses, depth=depth))
             continue
         if "=" in body:
             lhs, rhs = body.split("=", 1)
             tgt = _target(lhs, f.line_no)
             uses = [v.name for v in scan_vars(rhs)]
-            stmts.append(Stmt("equation", f.line_no, body, target=tgt, rhs=rhs, uses=uses))
+            stmts.append(Stmt("equation", f.line_no, body, target=tgt, rhs=rhs, uses=uses, depth=depth))
     return stmts
 
 
@@ -205,100 +221,226 @@ def _labels_targs(labels: Optional[List[str]]) -> str:
     return "".join(f', "{lab}"' for lab in (labels or []))
 
 
+def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict[str, Tuple[str, List[str]]]]:
+    """Remove iteration-fixed indices from variable subscripts.
+
+    Inside "for s = 1, ..., S", the index s in a_{s,m} names one value of s,
+    not an axis. The rewritten expression has a_{m}; the returned map says
+    which variables are sliced, along which label, and their full labels.
+    """
+    out: List[str] = []
+    sliced: Dict[str, Tuple[str, List[str]]] = {}
+    i, s = 0, expr
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            m = re.match(r"\\([A-Za-z]+)", s[i:])
+            if not m:
+                out.append(s[i : i + 2])
+                i += 2
+                continue
+            cmd = m.group(1)
+            j = i + len(m.group(0))
+            if cmd in ("sum",):
+                k = j
+                while k < len(s) and s[k] == " ":
+                    k += 1
+                if k < len(s) and s[k] == "_":
+                    script, k2 = _skip_script(s, k)
+                    for lab in _labels(script):
+                        if lab in fixed:
+                            raise DocumentError(f"{where}: the sum runs over '{lab}', which the iteration fixes")
+                    out.append(s[i:k2])
+                    i = k2
+                    continue
+            name = None
+            if cmd in WRAPPED_NAME:
+                k = j
+                while k < len(s) and s[k] == " ":
+                    k += 1
+                if k < len(s) and s[k] == "{":
+                    name, j = _group(s, k)
+            elif cmd in GREEK:
+                name = cmd
+            out.append(s[i:j])
+            i = j
+            if name is None:
+                continue
+        elif c in "_^":
+            script, j = _skip_script(s, i)
+            out.append(s[i:j])
+            i = j
+            continue
+        elif c.isalpha():
+            name = c
+            out.append(c)
+            i += 1
+        else:
+            out.append(c)
+            i += 1
+            continue
+        k = i
+        while k < len(s) and s[k] == " ":
+            k += 1
+        if k < len(s) and s[k] == "_":
+            script, k2 = _skip_script(s, k)
+            labels = _labels(script)
+            hit = [lab for lab in labels if lab in fixed]
+            if hit:
+                if len(hit) > 1:
+                    raise DocumentError(f"{where}: '{name}' has more than one index fixed by an iteration")
+                if name in sliced and sliced[name][0] != hit[0]:
+                    raise DocumentError(f"{where}: '{name}' is used both with and without the fixed index")
+                sliced[name] = (hit[0], labels)
+                rest = [lab for lab in labels if lab != hit[0]]
+                out.append(f"_{{{','.join(rest)}}}" if rest else "")
+            else:
+                out.append(s[k:k2])
+            i = k2
+    return "".join(out), sliced
+
+
+def _structure(stmts: List[Stmt], start: int, end: int) -> list:
+    """Nest statements: a loop's body is the deeper paragraphs that follow it
+    (an indented algorithm), or, in a flat document, the statements up to the
+    last update after it."""
+    nodes: list = []
+    k = start
+    while k < end:
+        s = stmts[k]
+        if s.kind != "loop":
+            nodes.append(("stmt", s))
+            k += 1
+            continue
+        if k + 1 < end and stmts[k + 1].depth > s.depth:
+            j = k + 1
+            while j < end and stmts[j].depth > s.depth:
+                j += 1
+        else:
+            updates = [u for u in range(k + 1, end) if stmts[u].kind in ("update", "write")]
+            j = (updates[-1] + 1) if updates else end
+        nodes.append(("loop", s, _structure(stmts, k + 1, j)))
+        k = j
+    return nodes
+
+
 def emit_program(formulas, source: str) -> str:
     """Emit a C++ program that runs the document (see the module docstring)."""
     stmts = classify(formulas)
-    loops = [k for k, s in enumerate(stmts) if s.kind == "loop"]
-    if len(loops) > 1:
-        raise DocumentError(f"line {stmts[loops[1]].line}: only one iteration (t = 1, …, N) is supported")
-    body_range = range(0)
-    if loops:
-        start = loops[0] + 1
-        updates = [k for k in range(start, len(stmts)) if stmts[k].kind == "update"]
-        end = (updates[-1] + 1) if updates else len(stmts)
-        body_range = range(start, end)
+    tree = _structure(stmts, 0, len(stmts))
+
+    decls: List[str] = []
+    reports: List[str] = []
+    defined: Dict[str, str] = {}  # name -> "plain" | "optional"
+    labels: Dict[str, List[str]] = {}
 
     def where(s: Stmt) -> str:
         return f"{source}:{s.line}"
 
-    decls: List[str] = []
-    code: List[str] = []
-    reports: List[str] = []
-    defined: Dict[str, str] = {}  # name -> "plain" | "optional"
-    order: List[str] = []
-
     def ref(name: str) -> str:
         return f"*{_cid(name)}" if defined[name] == "optional" else _cid(name)
 
-    def binds(s: Stmt) -> str:
+    def fixed_axis(s: Stmt, u: str, lab: str, written: List[str]) -> Tuple[str, List[str]]:
+        """The declared axis that a fixed index occupies (by position) and the other axes."""
+        full = labels.get(u) or []
+        if len(written) != len(full):
+            raise DocumentError(f"{where(s)}: '{u}' is written with {len(written)} indices but has {len(full)} axes")
+        pos = written.index(lab)
+        return full[pos], [x for k, x in enumerate(full) if k != pos]
+
+    def binds(s: Stmt, uses: List[str], sliced, fixed: Dict[str, str], skip: Optional[str]) -> str:
         seen: List[str] = []
-        for u in s.uses:
-            if u == (s.target.name if s.kind == "equation" else None):
-                continue
-            if u not in seen:
+        for u in uses:
+            if u != skip and u not in seen:
                 seen.append(u)
+        parts = []
         for u in seen:
             if u not in defined:
                 raise DocumentError(
                     f"{where(s)}: '{u}' is used before anything gives it a value "
                     "(no data, initial value or equation above defines it)")
-        return ", ".join(f'bind<"{u}">({ref(u)})' for u in seen)
-
-    indent = "    "
-    for k, s in enumerate(stmts):
-        in_loop = k in body_range
-        pad = indent * (2 if in_loop else 1)
-        if loops and k == loops[0]:
-            code.append(f'#line {s.line} "{source}"')
-            code.append(f"{indent}for (int iteration = 1; iteration <= {s.count}; ++iteration) {{")
-            continue
-        if loops and k == body_range.stop and body_range.stop > body_range.start:
-            code.append(f"{indent}}}")
-            code.append(f'{indent}std::printf("iterations: {stmts[loops[0]].count}\\n");')
-        name = s.target.name
-        if s.kind in ("load", "fill"):
-            if in_loop:
-                raise DocumentError(f"{where(s)}: data and initial values go before the iteration")
-            targs = _labels_targs(s.target.labels)
-            code.append(f'#line {s.line} "{source}"')
-            if s.kind == "load":
-                code.append(f'{pad}auto {_cid(name)} = tp::load_csv<double{targs}>(ext, "{s.path}", "{where(s)}");')
+            if u in sliced:
+                lab, written = sliced[u]
+                axis, rest = fixed_axis(s, u, lab, written)
+                parts.append(f'bind<"{u}">(tp::slice<double{_labels_targs(rest)}>({ref(u)}, "{axis}", '
+                             f'{fixed[lab]}, "{where(s)}"))')
             else:
-                code.append(f'{pad}auto {_cid(name)} = tp::fill<double{targs}>(ext, {s.value}, "{where(s)}");')
-            defined[name] = "plain"
-            order.append(name)
-        elif s.kind == "equation":
-            lit = _raw(s.body)
-            b = binds(s)
-            if name not in defined:
-                decls.append(f'#line {s.line} "{source}"')
-                decls.append(f"{indent}std::optional<tensor::tex::ct::detail::result_t<double, {lit}>> {_cid(name)};")
-                defined[name] = "optional"
-                order.append(name)
-            code.append(f'#line {s.line} "{source}"')
-            if defined[name] == "optional":
-                code.append(f"{pad}{_cid(name)} = {lit}_tex({b});")
-            else:
-                code.append(f"{pad}{_cid(name)} = decltype({_cid(name)})::from_dynamic({lit}_tex({b}).to_dynamic());")
-            if name not in reports:
-                reports.append(name)
-        elif s.kind == "update":
-            if name not in defined:
-                raise DocumentError(f"{where(s)}: '{name}' is updated before it has a value")
-            sub = s.target.labels
-            lhs = f"\\mathrm{{{name}next}}" + (f"_{{{','.join(sub)}}}" if sub else "")
-            lit = _raw(f"{lhs}={s.rhs}")
-            b = binds(s)
-            ty = (f"std::remove_reference_t<decltype(*{_cid(name)})>" if defined[name] == "optional"
-                  else f"decltype({_cid(name)})")
-            code.append(f'#line {s.line} "{source}"')
-            code.append(f"{pad}{_cid(name)} = {ty}::from_dynamic({lit}_tex({b}).to_dynamic());")
-            if name not in reports:
-                reports.append(name)
-    if loops and body_range.stop == len(stmts) and body_range.stop > body_range.start:
-        code.append(f"{indent}}}")
-        code.append(f'{indent}std::printf("iterations: {stmts[loops[0]].count}\\n");')
+                parts.append(f'bind<"{u}">({ref(u)})')
+        return ", ".join(parts)
 
+    def emit(nodes, level: int, fixed: Dict[str, str]) -> List[str]:
+        pad = "    " * level
+        code: List[str] = []
+        for node in nodes:
+            if node[0] == "loop":
+                s, body = node[1], node[2]
+                if s.letter in fixed:
+                    raise DocumentError(f"{where(s)}: '{s.letter}' is already the index of an enclosing iteration")
+                cv = f"i_{s.letter}"
+                code.append(f'#line {s.line} "{source}"')
+                code.append(f"{pad}for (std::size_t {cv} = 0; {cv} < {s.count}; ++{cv}) {{")
+                code += emit(body, level + 1, {**fixed, s.letter: cv})
+                code.append(f"{pad}}}")
+                if level == 1:
+                    code.append(f'{pad}std::printf("iterations: {s.count}\\n");')
+                continue
+            s = node[1]
+            name = s.target.name
+            code.append(f'#line {s.line} "{source}"')
+            if s.kind in ("load", "fill"):
+                if fixed:
+                    raise DocumentError(f"{where(s)}: data and initial values go before the iteration")
+                targs = _labels_targs(s.target.labels)
+                if s.kind == "load":
+                    code.append(f'{pad}auto {_cid(name)} = tp::load_csv<double{targs}>(ext, "{s.path}", "{where(s)}");')
+                else:
+                    code.append(f'{pad}auto {_cid(name)} = tp::fill<double{targs}>(ext, {s.value}, "{where(s)}");')
+                defined[name] = "plain"
+                labels[name] = list(s.target.labels or [])
+            elif s.kind == "write":
+                if name not in defined:
+                    raise DocumentError(f"{where(s)}: '{name}' is written before it has a value")
+                code.append(f'{pad}rec.write("{s.path}", {ref(name)}, "{where(s)}");')
+            elif s.kind == "equation":
+                if any(lab in fixed for lab in (s.target.labels or [])):
+                    raise DocumentError(f"{where(s)}: to fill one slice of '{name}', write it with \\leftarrow")
+                body, sliced = fix_indices(s.body, fixed, where(s))
+                lit = _raw(body)
+                b = binds(s, s.uses, sliced, fixed, name)
+                if name not in defined:
+                    decls.append(f'#line {s.line} "{source}"')
+                    decls.append(f"    std::optional<tensor::tex::ct::detail::result_t<double, {lit}>> {_cid(name)};")
+                    defined[name] = "optional"
+                    labels[name] = list(s.target.labels or [])
+                if defined[name] == "optional":
+                    code.append(f"{pad}{_cid(name)} = {lit}_tex({b});")
+                else:
+                    code.append(f"{pad}{_cid(name)} = decltype({_cid(name)})::from_dynamic({lit}_tex({b}).to_dynamic());")
+                if name not in reports:
+                    reports.append(name)
+            elif s.kind == "update":
+                if name not in defined:
+                    raise DocumentError(f"{where(s)}: '{name}' is updated before it has a value")
+                sub = list(s.target.labels or [])
+                hit = [lab for lab in sub if lab in fixed]
+                rest = [lab for lab in sub if lab not in fixed]
+                rhs, sliced = fix_indices(s.rhs, fixed, where(s))
+                lhs = f"\\mathrm{{{name}next}}" + (f"_{{{','.join(rest)}}}" if rest else "")
+                lit = _raw(f"{lhs}={rhs}")
+                b = binds(s, s.uses, sliced, fixed, None)
+                if hit:
+                    axis, _ = fixed_axis(s, name, hit[0], sub)
+                    code.append(f'{pad}tp::assign_slice({ref(name)}, "{axis}", {fixed[hit[0]]}, {lit}_tex({b}), '
+                                f'"{where(s)}");')
+                else:
+                    ty = (f"std::remove_reference_t<decltype(*{_cid(name)})>" if defined[name] == "optional"
+                          else f"decltype({_cid(name)})")
+                    code.append(f"{pad}{_cid(name)} = {ty}::from_dynamic({lit}_tex({b}).to_dynamic());")
+                if name not in reports:
+                    reports.append(name)
+        return code
+
+    code = emit(tree, 1, {})
     out = [
         f"// Generated by lyx_to_tex.py --program from {source}.",
         "// Equations are _tex literals checked by the compiler; conditions become",
@@ -306,6 +448,7 @@ def emit_program(formulas, source: str) -> str:
         "#include <tensor/tex/program.hpp>",
         "#include <tensor/tex/static.hpp>",
         "",
+        "#include <cstddef>",
         "#include <cstdio>",
         "#include <exception>",
         "#include <filesystem>",
@@ -321,6 +464,7 @@ def emit_program(formulas, source: str) -> str:
         '    std::string const out = argc > 1 ? argv[1] : "results";',
         "    std::filesystem::create_directories(out);",
         "    tp::Extents ext;",
+        "    tp::Recorder rec;",
         *decls,
         *code,
     ]
