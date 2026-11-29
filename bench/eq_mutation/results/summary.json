@@ -1,0 +1,523 @@
+{
+  "env": {
+    "python": "3.11.11",
+    "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+    "numpy": "2.4.6",
+    "gxx": "g++ (Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0",
+    "einops": "0.8.2",
+    "xarray": "2026.9.0",
+    "jax": "0.4.30",
+    "haliax": "1.3"
+  },
+  "corpus": 17,
+  "distinct": {
+    "mutants": 564,
+    "tensor-ct": {
+      "applicable": 564,
+      "not_a_mutant": 0,
+      "static": 504,
+      "runtime": 0,
+      "shape": 0,
+      "silent": 0,
+      "equiv": 60,
+      "silent_rate": 0.0
+    },
+    "numpy": {
+      "applicable": 446,
+      "not_a_mutant": 118,
+      "static": 0,
+      "runtime": 340,
+      "shape": 106,
+      "silent": 0,
+      "equiv": 0,
+      "silent_rate": 0.0
+    },
+    "einops": {
+      "applicable": 446,
+      "not_a_mutant": 118,
+      "static": 0,
+      "runtime": 340,
+      "shape": 106,
+      "silent": 0,
+      "equiv": 0,
+      "silent_rate": 0.0
+    },
+    "xarray": {
+      "applicable": 213,
+      "not_a_mutant": 351,
+      "static": 0,
+      "runtime": 181,
+      "shape": 2,
+      "silent": 0,
+      "equiv": 30,
+      "silent_rate": 0.0
+    },
+    "haliax": {
+      "applicable": 213,
+      "not_a_mutant": 351,
+      "static": 184,
+      "runtime": 0,
+      "shape": 0,
+      "silent": 0,
+      "equiv": 29,
+      "silent_rate": 0.0
+    },
+    "ct_compile_vs_runtime_agreement": "564/564",
+    "ct_rejected_but_equivalent_by_name": {
+      "count": 29,
+      "by_operator": {
+        "M6-lhs-permute": 29
+      }
+    },
+    "by_operator": {
+      "M1-subscript-permute": {
+        "tensor-ct": {
+          "equiv": 60
+        },
+        "numpy": {
+          "runtime": 55,
+          "shape": 5
+        },
+        "einops": {
+          "runtime": 55,
+          "shape": 5
+        },
+        "xarray": {
+          "n/a": 60
+        },
+        "haliax": {
+          "n/a": 60
+        }
+      },
+      "M2-index-substitute": {
+        "tensor-ct": {
+          "static": 120
+        },
+        "numpy": {
+          "runtime": 120
+        },
+        "einops": {
+          "runtime": 120
+        },
+        "xarray": {
+          "n/a": 120
+        },
+        "haliax": {
+          "n/a": 120
+        }
+      },
+      "M3-index-drop": {
+        "tensor-ct": {
+          "static": 98
+        },
+        "numpy": {
+          "runtime": 98
+        },
+        "einops": {
+          "runtime": 98
+        },
+        "xarray": {
+          "n/a": 98
+        },
+        "haliax": {
+          "n/a": 98
+        }
+      },
+      "M4-index-add": {
+        "tensor-ct": {
+          "static": 48
+        },
+        "numpy": {
+          "runtime": 48
+        },
+        "einops": {
+          "runtime": 48
+        },
+        "xarray": {
+          "n/a": 48
+        },
+        "haliax": {
+          "n/a": 48
+        }
+      },
+      "M5-sum-drop": {
+        "tensor-ct": {
+          "static": 21
+        },
+        "numpy": {
+          "n/a": 21
+        },
+        "einops": {
+          "n/a": 21
+        },
+        "xarray": {
+          "runtime": 19,
+          "shape": 2
+        },
+        "haliax": {
+          "static": 21
+        }
+      },
+      "M5-sum-substitute": {
+        "tensor-ct": {
+          "static": 52
+        },
+        "numpy": {
+          "n/a": 52
+        },
+        "einops": {
+          "n/a": 52
+        },
+        "xarray": {
+          "runtime": 52
+        },
+        "haliax": {
+          "static": 52
+        }
+      },
+      "M5-sum-add": {
+        "tensor-ct": {
+          "static": 45
+        },
+        "numpy": {
+          "n/a": 45
+        },
+        "einops": {
+          "n/a": 45
+        },
+        "xarray": {
+          "runtime": 45
+        },
+        "haliax": {
+          "static": 45
+        }
+      },
+      "M6-lhs-permute": {
+        "tensor-ct": {
+          "static": 29
+        },
+        "numpy": {
+          "shape": 29
+        },
+        "einops": {
+          "shape": 29
+        },
+        "xarray": {
+          "equiv": 29
+        },
+        "haliax": {
+          "equiv": 29
+        }
+      },
+      "M7-lhs-drop": {
+        "tensor-ct": {
+          "static": 45
+        },
+        "numpy": {
+          "shape": 45
+        },
+        "einops": {
+          "shape": 45
+        },
+        "xarray": {
+          "runtime": 44,
+          "equiv": 1
+        },
+        "haliax": {
+          "static": 45
+        }
+      },
+      "M7-lhs-add": {
+        "tensor-ct": {
+          "static": 21
+        },
+        "numpy": {
+          "shape": 21
+        },
+        "einops": {
+          "shape": 21
+        },
+        "xarray": {
+          "runtime": 21
+        },
+        "haliax": {
+          "static": 21
+        }
+      },
+      "M8-operand-swap": {
+        "tensor-ct": {
+          "static": 25
+        },
+        "numpy": {
+          "runtime": 19,
+          "shape": 6
+        },
+        "einops": {
+          "runtime": 19,
+          "shape": 6
+        },
+        "xarray": {
+          "n/a": 25
+        },
+        "haliax": {
+          "n/a": 25
+        }
+      }
+    }
+  },
+  "equal": {
+    "mutants": 564,
+    "tensor-ct": {
+      "applicable": 564,
+      "not_a_mutant": 0,
+      "static": 504,
+      "runtime": 0,
+      "shape": 0,
+      "silent": 0,
+      "equiv": 60,
+      "silent_rate": 0.0
+    },
+    "numpy": {
+      "applicable": 446,
+      "not_a_mutant": 118,
+      "static": 0,
+      "runtime": 202,
+      "shape": 66,
+      "silent": 178,
+      "equiv": 0,
+      "silent_rate": 0.3991
+    },
+    "einops": {
+      "applicable": 446,
+      "not_a_mutant": 118,
+      "static": 0,
+      "runtime": 202,
+      "shape": 66,
+      "silent": 178,
+      "equiv": 0,
+      "silent_rate": 0.3991
+    },
+    "xarray": {
+      "applicable": 213,
+      "not_a_mutant": 351,
+      "static": 0,
+      "runtime": 181,
+      "shape": 2,
+      "silent": 0,
+      "equiv": 30,
+      "silent_rate": 0.0
+    },
+    "haliax": {
+      "applicable": 213,
+      "not_a_mutant": 351,
+      "static": 184,
+      "runtime": 0,
+      "shape": 0,
+      "silent": 0,
+      "equiv": 29,
+      "silent_rate": 0.0
+    },
+    "ct_compile_vs_runtime_agreement": "564/564",
+    "ct_rejected_but_equivalent_by_name": {
+      "count": 29,
+      "by_operator": {
+        "M6-lhs-permute": 29
+      }
+    },
+    "by_operator": {
+      "M1-subscript-permute": {
+        "tensor-ct": {
+          "equiv": 60
+        },
+        "numpy": {
+          "silent": 60
+        },
+        "einops": {
+          "silent": 60
+        },
+        "xarray": {
+          "n/a": 60
+        },
+        "haliax": {
+          "n/a": 60
+        }
+      },
+      "M2-index-substitute": {
+        "tensor-ct": {
+          "static": 120
+        },
+        "numpy": {
+          "runtime": 47,
+          "silent": 73
+        },
+        "einops": {
+          "runtime": 47,
+          "silent": 73
+        },
+        "xarray": {
+          "n/a": 120
+        },
+        "haliax": {
+          "n/a": 120
+        }
+      },
+      "M3-index-drop": {
+        "tensor-ct": {
+          "static": 98
+        },
+        "numpy": {
+          "runtime": 98
+        },
+        "einops": {
+          "runtime": 98
+        },
+        "xarray": {
+          "n/a": 98
+        },
+        "haliax": {
+          "n/a": 98
+        }
+      },
+      "M4-index-add": {
+        "tensor-ct": {
+          "static": 48
+        },
+        "numpy": {
+          "runtime": 48
+        },
+        "einops": {
+          "runtime": 48
+        },
+        "xarray": {
+          "n/a": 48
+        },
+        "haliax": {
+          "n/a": 48
+        }
+      },
+      "M5-sum-drop": {
+        "tensor-ct": {
+          "static": 21
+        },
+        "numpy": {
+          "n/a": 21
+        },
+        "einops": {
+          "n/a": 21
+        },
+        "xarray": {
+          "runtime": 19,
+          "shape": 2
+        },
+        "haliax": {
+          "static": 21
+        }
+      },
+      "M5-sum-substitute": {
+        "tensor-ct": {
+          "static": 52
+        },
+        "numpy": {
+          "n/a": 52
+        },
+        "einops": {
+          "n/a": 52
+        },
+        "xarray": {
+          "runtime": 52
+        },
+        "haliax": {
+          "static": 52
+        }
+      },
+      "M5-sum-add": {
+        "tensor-ct": {
+          "static": 45
+        },
+        "numpy": {
+          "n/a": 45
+        },
+        "einops": {
+          "n/a": 45
+        },
+        "xarray": {
+          "runtime": 45
+        },
+        "haliax": {
+          "static": 45
+        }
+      },
+      "M6-lhs-permute": {
+        "tensor-ct": {
+          "static": 29
+        },
+        "numpy": {
+          "silent": 29
+        },
+        "einops": {
+          "silent": 29
+        },
+        "xarray": {
+          "equiv": 29
+        },
+        "haliax": {
+          "equiv": 29
+        }
+      },
+      "M7-lhs-drop": {
+        "tensor-ct": {
+          "static": 45
+        },
+        "numpy": {
+          "shape": 45
+        },
+        "einops": {
+          "shape": 45
+        },
+        "xarray": {
+          "runtime": 44,
+          "equiv": 1
+        },
+        "haliax": {
+          "static": 45
+        }
+      },
+      "M7-lhs-add": {
+        "tensor-ct": {
+          "static": 21
+        },
+        "numpy": {
+          "shape": 21
+        },
+        "einops": {
+          "shape": 21
+        },
+        "xarray": {
+          "runtime": 21
+        },
+        "haliax": {
+          "static": 21
+        }
+      },
+      "M8-operand-swap": {
+        "tensor-ct": {
+          "static": 25
+        },
+        "numpy": {
+          "silent": 16,
+          "runtime": 9
+        },
+        "einops": {
+          "silent": 16,
+          "runtime": 9
+        },
+        "xarray": {
+          "n/a": 25
+        },
+        "haliax": {
+          "n/a": 25
+        }
+      }
+    }
+  }
+}

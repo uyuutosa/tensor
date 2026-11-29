@@ -48,6 +48,16 @@ preferred-citation:
   license: MIT
 references:
   - type: article
+    title: "The Equation Is the Type: Compile-Time Checking of Named-Tensor Equations Written in LaTeX"
+    authors:
+      - family-names: Sato
+        given-names: Yu
+        affiliation: Trait LLC
+        orcid: "https://orcid.org/0009-0009-4453-3507"
+    doi: "10.5281/zenodo.20255163"
+    notes: "Zenodo concept DOI (all versions). Version 2 (paper-v2-preprint) supersedes version 1."
+    year: 2026
+  - type: article
     title: "Named-axis tensor algebra primer (2016 Qiita post)"
     authors:
       - given-names: uyuutosa

@@ -1,0 +1,2 @@
+CPU(s):                                  24
+Model name:                              12th Gen Intel(R) Core(TM) i9-12900KF

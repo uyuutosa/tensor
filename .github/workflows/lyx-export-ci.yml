@@ -42,9 +42,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="$(python3 lyx-export/lyx_to_tex.py lyx-export/example.lyx)"
-          # Compare against the golden file. `diff -u` returns 0 only on
-          # exact match; any divergence prints the unified diff and fails
-          # the job.
-          diff -u <(printf '%s' "${out}") lyx-export/example.cpp.expected
+          # Compare the translator's output byte-for-byte with the golden file.
+          # (Capturing it in "$(...)" would strip the trailing newline that the
+          # translator emits and the golden file contains, so diff the stream.)
+          diff -u <(python3 lyx-export/lyx_to_tex.py lyx-export/example.lyx) lyx-export/example.cpp.expected
           echo "OK: lyx_to_tex.py output matches example.cpp.expected"

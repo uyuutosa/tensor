@@ -60,7 +60,7 @@ jobs:
             arch: x86_64
           - backend: reference
             project_dir: '.'
-            os: macos-14
+            os: macos-15
             arch: arm64
           - backend: reference
             project_dir: '.'
@@ -77,7 +77,7 @@ jobs:
             arch: x86_64
           - backend: eigen
             project_dir: './python/extras/tensor-named-axis-eigen'
-            os: macos-14
+            os: macos-15
             arch: arm64
           - backend: eigen
             project_dir: './python/extras/tensor-named-axis-eigen'
@@ -97,7 +97,7 @@ jobs:
             arch: x86_64
           - backend: webgpu
             project_dir: './python/extras/tensor-named-axis-webgpu'
-            os: macos-14
+            os: macos-15
             arch: arm64
 
     steps:

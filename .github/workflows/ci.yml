@@ -60,10 +60,10 @@ jobs:
             cc: clang-15
             cxx: clang++-15
           # macOS — system Clang
-          - os: macos-14
+          - os: macos-15
             compiler: appleclang
             preset: debug-werror
-          - os: macos-14
+          - os: macos-15
             compiler: appleclang
             preset: release-werror
           # Windows — MSVC 19.30+
