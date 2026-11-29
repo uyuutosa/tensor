@@ -30,6 +30,26 @@ auto formula_2 = R"(\sum_i {a_i b_i})"_tex;
 
 The generated symbols are `tensor::tex::Expression` instances; feed them to `tensor::tex::Evaluator` with named bindings (see [`tutorials/05_autograd-from-scratch.ipynb`](../tutorials/05_autograd-from-scratch.ipynb) for the bind-then-evaluate pattern).
 
+## Compile-time checked export (`--checked`)
+
+```bash
+python lyx-export/lyx_to_tex.py notes.lyx --checked --output notes.cpp
+g++ -std=c++20 -fsyntax-only -Iinclude notes.cpp
+```
+
+Every formula that is an equation becomes a `constexpr` literal of
+`tensor::tex::ct` (`include/tensor/tex/static.hpp`), which the compiler parses
+and index-checks. Each literal is preceded by `#line <n> "notes.lyx"`, so a
+diagnostic points at the formula's line in the LyX file:
+
+```
+notes.lyx:92:28:   in 'constexpr' expansion of 'operator""_tex<"s = \sum_i {a_i b_j}">()'
+... error::lhs_rhs_index_mismatch<"-", "j"> ... free indices of the right-hand side differ from the left-hand side
+```
+
+Formulas without `=` are listed as comments. The default (unchecked) output is
+unchanged.
+
 ## Use it as a LyX plugin (recommended)
 
 The CLI works standalone, but the natural integration is to register `lyx_to_tex.py` as a LyX **export converter** so the user gets a **File → Export → Tensor C++** menu entry. See [`LYX_PLUGIN.md`](./LYX_PLUGIN.md) for the full instructions. One-shot helper:
