@@ -173,3 +173,19 @@ TEST_CASE("program: an error in one part stops the Split") {
     }),
                     std::runtime_error);
 }
+
+TEST_CASE("program: relabel renames axes by position and records their extents") {
+    tp::Extents ext;
+    auto m = tp::load_csv<double, "e", "c">(ext, write_temp("relabel.csv", "1,2,3\n4,5,6\n"), "doc.lyx:1");
+    auto r = tp::relabel<double, "e", "d">(ext, m, "doc.lyx:2");
+    CHECK(ext.at("d", "doc.lyx:3") == 3);
+    // N_{c,d} = sum_e M_{e,c} M_{e,d}: the Gram matrix, written with one tensor.
+    auto n = R"(N_{c,d}=\sum_{e}M_{e,c}\mathrm{Md}_{e,d})"_tex(bind<"M">(m), bind<"Md">(r));
+    auto nd = n.to_dynamic();
+    CHECK(nd[0] == doctest::Approx(17.0));  // 1*1 + 4*4
+    CHECK(nd[1] == doctest::Approx(22.0));  // 1*2 + 4*5
+    tp::Extents other;
+    other.record("d", 2, "doc.lyx:4");
+    auto clash = [&] { return tp::relabel<double, "e", "d">(other, m, "doc.lyx:5"); };
+    CHECK_THROWS_AS(clash(), std::runtime_error);
+}

@@ -8,6 +8,7 @@
 //   load_csv  — read a tensor from a CSV file, recording each axis extent;
 //   fill      — make a tensor of one value, taking extents from the record;
 //   report    — print a scalar, or write a tensor to CSV and print its shape;
+//   relabel   — the same values under other axis labels (by position);
 //   Split     — run the steps once per part of an independent index, in threads.
 //
 // Axis extents are recorded by label: the first file that uses a label fixes
@@ -217,6 +218,27 @@ template <class T, core::FixedString... Out, class Src>
         if ((flat / st[ax]) % axes[ax].extent == at) values.push_back(d[flat]);
     }
     return core::TypedTensor<T, Out...>(extents, std::move(values));
+}
+
+// The same values with the axes renamed by position: the k-th label of `src`
+// becomes the k-th of `To...` (a paper writing R_{p} for data declared R_{r}).
+// The new labels' extents are recorded, so data along them must agree.
+template <class T, core::FixedString... To, class Src>
+[[nodiscard]] core::TypedTensor<T, To...> relabel(Extents& ext, Src const& src, std::string_view where) {
+    auto d = src.to_dynamic();
+    auto const& axes = d.shape().axes();
+    constexpr std::size_t R = sizeof...(To);
+    if (axes.size() != R) {
+        throw std::logic_error(std::string(where) + ": relabel changes the number of axes");
+    }
+    std::array<std::string_view, R> labels{To.view()...};
+    std::array<std::size_t, R> extents{};
+    for (std::size_t i = 0; i < R; ++i) {
+        extents[i] = axes[i].extent;
+        ext.record(labels[i], extents[i], where);
+    }
+    std::vector<T> values(d.data(), d.data() + d.size());
+    return core::TypedTensor<T, To...>(extents, std::move(values));
 }
 
 // Write `value` into the slice of `dst` at position `at` along `label`.

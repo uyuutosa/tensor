@@ -17,6 +17,9 @@ algorithm written the way a paper writes one:
   variable, so the check runs on a renamed left-hand side).
 - ``x_{n,l} \\rightarrow \\text{orbit.csv}`` — record: append the tensor to a
   CSV file each time the statement runs.
+- ``R_{p}`` after ``R_{r} \\leftarrow ...`` — the same values along an axis
+  named ``p``: a variable written under other indices than it was declared
+  with has its axes renamed by position (no Kronecker delta needed).
 - ``\\forall n`` — the index ``n`` is independent: no step combines different
   ``n`` (checked). The steps then run once per part of ``n``, each part in its
   own thread (``TENSOR_THREADS``, default: the hardware threads), and the
@@ -320,6 +323,89 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
     return "".join(out), sliced
 
 
+def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[str, Dict[str, Tuple[str, List[str]]]]:
+    """Rewrite each use of a variable under other indices than it was declared with.
+
+    A paper that declares R_{r} and then writes R_{p} means the same values
+    along an axis named p: the axes are renamed by position. The use becomes a
+    variable of its own (bound to the renamed tensor); the returned map gives,
+    for each such name, the variable it renames and its new labels.
+    """
+    out: List[str] = []
+    renames: Dict[str, Tuple[str, List[str]]] = {}
+    i, s = 0, expr
+    while i < len(s):
+        c = s[i]
+        start = i
+        if c == "\\":
+            m = re.match(r"\\([A-Za-z]+)", s[i:])
+            if not m:
+                out.append(s[i : i + 2])
+                i += 2
+                continue
+            cmd = m.group(1)
+            j = i + len(m.group(0))
+            if cmd in ("sum", "max", "min"):
+                k = j
+                while k < len(s) and s[k] == " ":
+                    k += 1
+                if k < len(s) and s[k] == "_":
+                    _, k = _skip_script(s, k)
+                out.append(s[i:k])
+                i = k
+                continue
+            name = None
+            if cmd in WRAPPED_NAME:
+                k = j
+                while k < len(s) and s[k] == " ":
+                    k += 1
+                if k < len(s) and s[k] == "{":
+                    name, j = _group(s, k)
+                    if _is_call(s, cmd, name, j):
+                        name = None
+            elif cmd in GREEK:
+                name = cmd
+            i = j
+            if name is None:
+                out.append(s[start:i])
+                continue
+        elif c in "_^":
+            _, j = _skip_script(s, i)
+            out.append(s[i:j])
+            i = j
+            continue
+        elif c.isalpha():
+            name = c
+            i += 1
+        else:
+            out.append(c)
+            i += 1
+            continue
+        k = i
+        while k < len(s) and s[k] == " ":
+            k += 1
+        decl = declared.get(name)
+        if not (k < len(s) and s[k] == "_") or decl is None:
+            out.append(s[start:i])
+            continue
+        script, k2 = _skip_script(s, k)
+        labels = _labels(script)
+        if sorted(labels) == sorted(decl):
+            out.append(s[start:k2])
+        else:
+            if len(labels) != len(decl):
+                raise DocumentError(
+                    f"{where}: '{name}' has {len(decl)} indices ({','.join(decl)}) but is written with "
+                    f"{len(labels)} ({','.join(labels)})")
+            new = f"{name}To{''.join(labels)}"
+            if new in declared:
+                raise DocumentError(f"{where}: cannot rename '{name}': the name '{new}' is taken")
+            renames[new] = (name, labels)
+            out.append(f"\\mathrm{{{new}}}_{{{','.join(labels)}}}")
+        i = k2
+    return "".join(out), renames
+
+
 def _structure(stmts: List[Stmt], start: int, end: int) -> list:
     """Nest statements: a loop's body is the deeper paragraphs that follow it
     (an indented algorithm), or, in a flat document, the statements up to the
@@ -400,13 +486,22 @@ def emit_program(formulas, source: str) -> str:
         pos = written.index(lab)
         return full[pos], [x for k, x in enumerate(full) if k != pos]
 
-    def binds(s: Stmt, uses: List[str], sliced, fixed: Dict[str, str], skip: Optional[str]) -> str:
+    def binds(s: Stmt, uses: List[str], sliced, fixed: Dict[str, str], skip: Optional[str],
+              renames: Optional[Dict[str, Tuple[str, List[str]]]] = None) -> str:
+        renames = renames or {}
         seen: List[str] = []
         for u in uses:
             if u != skip and u not in seen:
                 seen.append(u)
         parts = []
         for u in seen:
+            if u in renames:
+                old, new_labels = renames[u]
+                if u in sliced:
+                    raise DocumentError(f"{where(s)}: '{old}' is renamed and sliced by an iteration in one use")
+                parts.append(f'bind<"{u}">(tp::relabel<double{_labels_targs(new_labels)}>(ext, {ref(old)}, '
+                             f'"{where(s)}"))')
+                continue
             if u not in defined:
                 raise DocumentError(
                     f"{where(s)}: '{u}' is used before anything gives it a value "
@@ -462,9 +557,11 @@ def emit_program(formulas, source: str) -> str:
             elif s.kind == "equation":
                 if any(lab in fixed for lab in (s.target.labels or [])):
                     raise DocumentError(f"{where(s)}: to fill one slice of '{name}', write it with \\leftarrow")
-                body, sliced = fix_indices(s.body, fixed, where(s))
+                lhs_txt, rhs_txt = s.body.split("=", 1)
+                rhs_txt, ren = rename_uses(rhs_txt, labels, where(s))
+                body, sliced = fix_indices(f"{lhs_txt}={rhs_txt}", fixed, where(s))
                 lit = _raw(body)
-                b = binds(s, s.uses, sliced, fixed, name)
+                b = binds(s, [v.name for v in scan_vars(rhs_txt)], sliced, fixed, name, ren)
                 if name not in defined:
                     decls.append(f'#line {s.line} "{source}"')
                     decls.append(f"    std::optional<tensor::tex::ct::detail::result_t<double, {lit}>> {_cid(name)};")
@@ -482,10 +579,11 @@ def emit_program(formulas, source: str) -> str:
                 sub = list(s.target.labels or [])
                 hit = [lab for lab in sub if lab in fixed]
                 rest = [lab for lab in sub if lab not in fixed]
-                rhs, sliced = fix_indices(s.rhs, fixed, where(s))
+                rhs_txt, ren = rename_uses(s.rhs, labels, where(s))
+                rhs, sliced = fix_indices(rhs_txt, fixed, where(s))
                 lhs = f"\\mathrm{{{name}next}}" + (f"_{{{','.join(rest)}}}" if rest else "")
                 lit = _raw(f"{lhs}={rhs}")
-                b = binds(s, s.uses, sliced, fixed, None)
+                b = binds(s, [v.name for v in scan_vars(rhs_txt)], sliced, fixed, None, ren)
                 if hit:
                     axis, _ = fixed_axis(s, name, hit[0], sub)
                     code.append(f'{pad}tp::assign_slice({ref(name)}, "{axis}", {fixed[hit[0]]}, {lit}_tex({b}), '
@@ -529,7 +627,7 @@ def emit_program(formulas, source: str) -> str:
                 f'#line {line} "{source}"',
                 f'    tp::Split split(ext_all, "{letter}", "{source}:{line}");',
                 "    split.run([&](tp::Part& part) {",
-                "        tp::Extents const& ext = part.ext;",
+                "        tp::Extents& ext = part.ext;",
                 "        tp::Recorder& rec = part.rec;",
                 "        (void)ext;",
                 "        (void)rec;",
