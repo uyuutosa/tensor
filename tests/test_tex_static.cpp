@@ -121,10 +121,47 @@ TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
 }
 
 // Unsupported LaTeX operators are rejected, not misread as variables.
-static_assert(tensor::tex::ct::analyze(R"(y_{i} = \max_{k} x_{i,k})").error == tensor::tex::ct::Error::Syntax);
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \prod_{k} x_{i,k})").error == tensor::tex::ct::Error::Syntax);
+// \max / \min bind like \sum and check their index the same way.
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \max_{k} x_{i,k})").ok());
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \min_{j} x_{i,k})").error == tensor::tex::ct::Error::SumIndexNotInBody);
+static_assert(tensor::tex::ct::analyze(R"(m_{i} = \left[x_{i} > 0\right] [y_{i} \le z_{i}])").ok());
+static_assert(tensor::tex::ct::analyze(R"(m_{i} = [x_{i} > y_{j}])").error == tensor::tex::ct::Error::LhsRhsMismatch);
+
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{i} x_{i})").ok());  // Greek letters are names
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{i} x_{i})").vars[0].view() == "sigma");
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \sigma_{j} x_{i})").error == tensor::tex::ct::Error::LhsRhsMismatch);
+
+TEST_CASE("ct: \\max, \\min, Iverson brackets and \\arccos") {
+    TypedTensor<double, "i", "k"> x{{2, 3}, {3, -1, 7, 0, 5, -2}};
+    auto mx = R"(m_{i} = \max_{k} x_{i,k})"_tex(bind<"x">(x));
+    CHECK(mx[0] == 7);
+    CHECK(mx[1] == 5);
+    auto mn = R"(m_{k} = \min_{i} x_{i,k})"_tex(bind<"x">(x));
+    CHECK(mn[0] == 0);
+    CHECK(mn[1] == -1);
+    CHECK(mn[2] == -2);
+    auto all = R"(m = \max_{i,k} x_{i,k})"_tex(bind<"x">(x));
+    CHECK(all[0] == 7);
+    // Indicator of the row maximum: [x >= max] picks the arg-max without an index operation.
+    auto pick = R"(p_{i,k} = [x_{i,k} \ge m_{i}])"_tex(bind<"x">(x), bind<"m">(mx));
+    CHECK(pick[2] == 1);
+    CHECK(pick[0] == 0);
+    CHECK(pick[4] == 1);
+    auto band = R"(b_{i,k} = \left[x_{i,k} > 0\right] [x_{i,k} < 6])"_tex(bind<"x">(x));
+    CHECK(band[0] == 1);
+    CHECK(band[2] == 0);
+    CHECK(band[3] == 0);
+    CHECK(band[4] == 1);
+    TypedTensor<double, "i"> c{{3}, {1, 0, -1}};
+    auto th = R"(t_{i} = \arccos{c_{i}})"_tex(bind<"c">(c));
+    CHECK(th[0] == doctest::Approx(0.0));
+    CHECK(th[1] == doctest::Approx(1.5707963267948966));
+    CHECK(th[2] == doctest::Approx(3.141592653589793));
+    // A plain bracket is a group.
+    auto g = R"(g_{i} = 2 [c_{i} + 1])"_tex(bind<"c">(c));
+    CHECK(g[0] == 4);
+}
 
 TEST_CASE("ct: agrees with the runtime tex::Evaluator where both apply") {
     TypedTensor<double, "i", "j"> a{{2, 3}, iota(6)};

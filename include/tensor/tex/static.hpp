@@ -137,7 +137,12 @@ struct IndexSet {
     return r;
 }
 
-enum class Kind : unsigned char { Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt, Tanh, Sin, Cos };
+enum class Kind : unsigned char {
+    Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt, Tanh, Sin, Cos,
+    Max, Min,        // \max_{i} / \min_{i}: reduce over the bound indices, like \sum
+    Arccos,
+    Lt, Le, Gt, Ge,  // Iverson bracket [a < b]: 1 where the comparison holds, else 0
+};
 
 struct Node {
     Kind kind = Kind::Num;
@@ -316,10 +321,11 @@ private:
     [[nodiscard]] constexpr bool starts_factor() noexcept {
         skip_ws();
         char c = peek();
-        if (is_alpha(c) || is_digit(c) || c == '(' || c == '{') return true;
+        if (is_alpha(c) || is_digit(c) || c == '(' || c == '{' || c == '[') return true;
         if (c == '\\') {
             std::size_t save = p_;
-            bool closer = eat_cmd("\\right") || eat_cmd("\\cdot") || eat_cmd("\\times");
+            bool closer = eat_cmd("\\right") || eat_cmd("\\cdot") || eat_cmd("\\times") || eat_cmd("\\leq") ||
+                          eat_cmd("\\le") || eat_cmd("\\geq") || eat_cmd("\\ge") || eat_cmd("\\lt") || eat_cmd("\\gt");
             p_ = save;
             return !closer;
         }
@@ -370,6 +376,17 @@ private:
             n.a = body;
             return new_node(n);
         }
+        for (auto [cmd, k] : {std::pair{std::string_view{"\\max"}, Kind::Max}, std::pair{std::string_view{"\\min"}, Kind::Min}}) {
+            if (eat_cmd(cmd)) {
+                Node n{};
+                n.kind = k;
+                if (!parse_subscript(n.idx, /*required=*/true)) return fail_syntax_i();
+                int body = parse_term();  // binds like \sum
+                if (failed()) return -1;
+                n.a = body;
+                return new_node(n);
+            }
+        }
         return parse_factor();
     }
 
@@ -396,7 +413,13 @@ private:
             if (!eat(close)) return fail_syntax_i();
             return e;
         }
+        if (c == '[') {
+            ++p_;
+            return parse_bracket(/*left_right=*/false);
+        }
         if (eat_cmd("\\left")) {
+            skip_ws();
+            if (eat('[')) return parse_bracket(/*left_right=*/true);
             if (!eat('(')) return fail_syntax_i();
             int e = parse_expr();
             if (failed()) return -1;
@@ -420,8 +443,35 @@ private:
         if (eat_cmd("\\tanh")) return unary_fn(Kind::Tanh);
         if (eat_cmd("\\sin")) return unary_fn(Kind::Sin);
         if (eat_cmd("\\cos")) return unary_fn(Kind::Cos);
+        if (eat_cmd("\\arccos")) return unary_fn(Kind::Arccos);
         if (is_digit(c)) return parse_number();
         return parse_indexed();
+    }
+
+    // After '[' (or '\\left['): an Iverson bracket [a < b] (also \\le, >, \\ge, \\lt, \\gt, \\leq, \\geq),
+    // or a plain group [a] when no comparison follows.
+    constexpr int parse_bracket(bool left_right) noexcept {
+        int a = parse_expr();
+        if (failed()) return -1;
+        skip_ws();
+        Kind k = Kind::Num;
+        bool cmp = true;
+        if (eat('<')) k = eat('=') ? Kind::Le : Kind::Lt;
+        else if (eat('>')) k = eat('=') ? Kind::Ge : Kind::Gt;
+        else if (eat_cmd("\\leq") || eat_cmd("\\le")) k = Kind::Le;
+        else if (eat_cmd("\\geq") || eat_cmd("\\ge")) k = Kind::Ge;
+        else if (eat_cmd("\\lt")) k = Kind::Lt;
+        else if (eat_cmd("\\gt")) k = Kind::Gt;
+        else cmp = false;
+        int e = a;
+        if (cmp) {
+            int b = parse_expr();
+            if (failed()) return -1;
+            e = binary(k, a, b);
+        }
+        if (left_right && !eat_cmd("\\right")) return fail_syntax_i();
+        if (!eat(']')) return fail_syntax_i();
+        return e;
     }
 
     constexpr int unary_fn(Kind k) noexcept {
@@ -628,6 +678,7 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
         case Kind::Tanh:
         case Kind::Sin:
         case Kind::Cos:
+        case Kind::Arccos:
             if (!analyze_node(eq, n.a)) return false;
             n.free = eq.nodes[n.a].free;
             return true;
@@ -635,11 +686,17 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
         case Kind::Sub:
         case Kind::Mul:
         case Kind::Div:
+        case Kind::Lt:
+        case Kind::Le:
+        case Kind::Gt:
+        case Kind::Ge:
             if (!analyze_node(eq, n.a) || !analyze_node(eq, n.b)) return false;
             n.free = set_union(eq.nodes[n.a].free, eq.nodes[n.b].free, ok);
             if (!ok) eq.error = Error::Capacity;
             return ok;
-        case Kind::Sum: {
+        case Kind::Sum:
+        case Kind::Max:
+        case Kind::Min: {
             if (!analyze_node(eq, n.a)) return false;
             IndexSet const& body = eq.nodes[n.a].free;
             for (std::size_t i = 0; i < n.idx.n; ++i) {
@@ -983,6 +1040,31 @@ NamedArray<T> sum_over(NamedArray<T> const& a, IndexSet const& bound) {
     return r;
 }
 
+// \max / \min over the bound indices.
+template <class T, class Pick>
+NamedArray<T> extreme_over(NamedArray<T> const& a, IndexSet const& bound, Pick pick) {
+    NamedArray<T> r;
+    for (std::size_t i = 0; i < a.labels.size(); ++i) {
+        if (!bound.contains(make_name(a.labels[i]))) {
+            r.labels.push_back(a.labels[i]);
+            r.extents.push_back(a.extents[i]);
+        }
+    }
+    r.data.assign(product(r.extents), T{});
+    std::vector<char> seen(r.data.size(), 0);
+    auto sr = strides_against(r, a.labels);
+    T* out = r.data.data();
+    T const* pa = a.data.data();
+    for_each_strided<2>(a.extents, {row_major(a.extents), sr}, [&](std::array<std::size_t, 2> const& o) {
+        T v = pa[o[0]];
+        if (!seen[o[1]] || pick(v, out[o[1]])) {
+            out[o[1]] = v;
+            seen[o[1]] = 1;
+        }
+    });
+    return r;
+}
+
 template <class T>
 NamedArray<T> permute_to(NamedArray<T> const& a, std::vector<std::string> const& order) {
     NamedArray<T> r;
@@ -1146,6 +1228,21 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         case Kind::Tanh: return unary([](T v) { return static_cast<T>(std::tanh(v)); });
         case Kind::Sin: return unary([](T v) { return static_cast<T>(std::sin(v)); });
         case Kind::Cos: return unary([](T v) { return static_cast<T>(std::cos(v)); });
+        case Kind::Arccos: return unary([](T v) { return static_cast<T>(std::acos(v)); });
+        case Kind::Lt:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x < y ? T{1} : T{0}; });
+        case Kind::Le:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x <= y ? T{1} : T{0}; });
+        case Kind::Gt:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x > y ? T{1} : T{0}; });
+        case Kind::Ge:
+            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                    [](T x, T y) { return x >= y ? T{1} : T{0}; });
+        case Kind::Max: return extreme_over(eval_node<T>(eq, n.a, lookup), n.idx, [](T v, T cur) { return v > cur; });
+        case Kind::Min: return extreme_over(eval_node<T>(eq, n.a, lookup), n.idx, [](T v, T cur) { return v < cur; });
         case Kind::Add:
             return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
                                     [](T x, T y) { return x + y; });
