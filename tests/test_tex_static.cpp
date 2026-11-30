@@ -122,6 +122,12 @@ TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
 
 // Unsupported LaTeX operators are rejected, not misread as variables.
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \prod_{k} x_{i,k})").error == tensor::tex::ct::Error::Syntax);
+// Rules: the signature is checked; an unknown \operatorname{f}( is an error, not a product.
+static_assert(tensor::tex::ct::analyze(R"(x_{d} = \operatorname{solve}(A_{c,d}, b_{c}))").ok());
+static_assert(tensor::tex::ct::analyze(R"(x_{d} = \operatorname{solve}(A_{c,d}, b_{e}))").error == tensor::tex::ct::Error::RuleSignature);
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \operatorname{foo}(x_{i}))").error == tensor::tex::ct::Error::Syntax);
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \operatorname{foo}_{i} x_{i})").ok());  // still a name
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = \operatorname{pow}(x_{i}))").error == tensor::tex::ct::Error::Syntax);  // arity
 // \max / \min bind like \sum and check their index the same way.
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \max_{k} x_{i,k})").ok());
 static_assert(tensor::tex::ct::analyze(R"(y_{i} = \min_{j} x_{i,k})").error == tensor::tex::ct::Error::SumIndexNotInBody);
@@ -161,6 +167,38 @@ TEST_CASE("ct: \\max, \\min, Iverson brackets and \\arccos") {
     // A plain bracket is a group.
     auto g = R"(g_{i} = 2 [c_{i} + 1])"_tex(bind<"c">(c));
     CHECK(g[0] == 4);
+}
+
+TEST_CASE("ct: rules: elementwise functions, elliptic integrals, solve") {
+    TypedTensor<double, "i"> m{{3}, {0.0, 0.5, 0.9}};
+    auto k = R"(k_{i} = \operatorname{K}\left(m_{i}\right))"_tex(bind<"m">(m));
+    auto e = R"(e_{i} = \operatorname{E}(m_{i}))"_tex(bind<"m">(m));
+    CHECK(k[0] == doctest::Approx(1.5707963267948966));
+    CHECK(k[1] == doctest::Approx(1.8540746773013719));
+    CHECK(k[2] == doctest::Approx(2.5780921133481733));
+    CHECK(e[1] == doctest::Approx(1.3506438810476755));
+    CHECK(e[2] == doctest::Approx(1.1047747327040733));
+    TypedTensor<double, "i"> x{{3}, {-2.0, 0.5, 3.0}};
+    auto a = R"(a_{i} = \operatorname{abs}(x_{i}) + \operatorname{pow}(x_{i}, 2) + \operatorname{max}(x_{i}, 1))"_tex(bind<"x">(x));
+    CHECK(a[0] == doctest::Approx(2 + 4 + 1));
+    CHECK(a[1] == doctest::Approx(0.5 + 0.25 + 1));
+    CHECK(a[2] == doctest::Approx(3 + 9 + 3));
+    // solve: sum_d A_{c,d} x_d = b_c; the shared index c is the row (A is not symmetric).
+    TypedTensor<double, "c", "d"> A{{2, 2}, {2, 1, 0, 3}};
+    TypedTensor<double, "c"> b{{2}, {5, 6}};
+    auto s = R"(s_{d} = \operatorname{solve}\left(A_{c,d}, b_{c}\right))"_tex(bind<"A">(A), bind<"b">(b));
+    CHECK(s[0] == doctest::Approx(1.5));
+    CHECK(s[1] == doctest::Approx(2.0));
+    // ... and with the column shared instead: sum_c A_{c,d} y_c = b_d (the transpose).
+    TypedTensor<double, "d"> bd{{2}, {4, 9}};
+    auto t = R"(t_{c} = \operatorname{solve}\left(A_{c,d}, f_{d}\right))"_tex(bind<"A">(A), bind<"f">(bd));
+    CHECK(t[0] == doctest::Approx(2.0));
+    CHECK(t[1] == doctest::Approx((9 - 2.0) / 3));
+    // Several right-hand sides at once.
+    TypedTensor<double, "c", "n"> B{{2, 2}, {5, 2, 6, 3}};
+    auto X = R"(X_{d,n} = \operatorname{solve}(A_{c,d}, B_{c,n}))"_tex(bind<"A">(A), bind<"B">(B));
+    CHECK(X[0] == doctest::Approx(1.5));
+    CHECK(X[3] == doctest::Approx(1.0));
 }
 
 TEST_CASE("ct: agrees with the runtime tex::Evaluator where both apply") {

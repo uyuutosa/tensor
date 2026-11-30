@@ -71,6 +71,14 @@ Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` an
 | `\max_{r,z} f_{r,z}`, `\min_{i} f_{i,j}` | reduce over the subscript indices, checked like `\sum` |
 | `[x_{i} > 0]`, `\left[a_{i} \le b_{i}\right]` | Iverson bracket: 1 where the comparison holds, else 0 (`<`, `>`, `\le`, `\ge`, `\leq`, `\geq`, `\lt`, `\gt`) |
 | `\arccos{x_{i}}` | inverse cosine |
+| `\operatorname{f}\left(x_{i}, \ldots\right)` | an operation rule: `abs`, `sign`, `floor`, `ceil`, `erf`, `pow`, `atan2`, `hypot`, `max`, `min` (elementwise), `K`, `E` (complete elliptic integrals of parameter m) |
+| `\operatorname{solve}\left(A_{c,d}, b_{c}\right)` | `x_{d}` with `\sum_{d} A_{c,d} x_{d} = b_{c}`; the index A and b share is the row, so the orientation is fixed by the indices and checked |
+
+A rule is a name, an index signature (how the result's indices follow from the
+arguments', checked by the compiler) and an implementation; the table is `kRules`
+in `include/tensor/tex/static.hpp`. Built with `-fopenmp`, large contractions and
+elementwise operations (above 2^20 iterations) run on threads; independent work
+such as separate field lines is still faster split across processes.
 
 A variable keeps one set of subscripts within a document. To use the same data
 along another axis, load it again under another name or multiply by a Kronecker

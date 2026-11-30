@@ -42,6 +42,15 @@ GREEK = {
     "Phi", "Psi", "Omega", "ell",
 }
 WRAPPED_NAME = {"mathrm", "mathbf", "text", "operatorname"}
+# Operation rules of tensor::tex::ct (kRules): \operatorname{f}( ... ) is a call, not a variable.
+RULES = {"abs", "sign", "floor", "ceil", "erf", "K", "E", "pow", "atan2", "hypot", "max", "min", "solve"}
+
+
+def _is_call(s: str, cmd: str, name: Optional[str], j: int) -> bool:
+    if cmd != "operatorname" or name not in RULES:
+        return False
+    rest = s[j:].lstrip()
+    return rest.startswith("(") or rest.startswith("\\left(")
 WRAPPED_INDEX = {"mathsf", "mathrm", "text", "name", "mathit"}
 
 LOOP_RE = re.compile(r"^([A-Za-z])\s*=\s*1\s*,\s*\\(?:ldots|dots|cdots)\s*,\s*(\d+)$")
@@ -139,6 +148,8 @@ def scan_vars(expr: str) -> List[Var]:
                     j += 1
                 if j < len(s) and s[j] == "{":
                     name, i = _group(s, j)
+                    if _is_call(s, cmd, name, i):
+                        name = None
             elif cmd in GREEK:
                 name = cmd
         elif c in "_^":

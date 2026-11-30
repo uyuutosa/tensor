@@ -113,3 +113,20 @@ jobs:
           grep -qx 'lambda = 0.565255' <<<"$out"
           grep -qx 'nu = 0.235734' <<<"$out"
           echo "OK: the equilibrium matches numpy"
+
+      - name: Run the same equilibrium with operation rules (K, E, solve)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The same paper with \operatorname{K}, \operatorname{E} in place of the
+          # arithmetic-geometric-mean loop and \operatorname{solve} in place of the
+          # Newton-Schulz inverse. Same equilibrium; lambda differs from the loop
+          # version in the 6th digit because the loop version writes pi as 3.141593.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx \
+            --program --output "$RUNNER_TEMP/eqr.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/eqr.cpp" -o "$RUNNER_TEMP/eqr"
+          out=$(cd lyx-export/fixtures/program/equilibrium && "$RUNNER_TEMP/eqr" "$RUNNER_TEMP/eqrout")
+          echo "$out" | grep -E '^(lambda|nu)'
+          grep -qx 'lambda = 0.565254' <<<"$out"
+          grep -qx 'nu = 0.235734' <<<"$out"
+          echo "OK: the rules give the same equilibrium"
