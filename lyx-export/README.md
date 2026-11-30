@@ -64,6 +64,18 @@ algorithm, in math insets next to the equations:
 | `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
 | `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
 
+Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` and `\sum_{i}`:
+
+| In an equation | Meaning |
+| --- | --- |
+| `\max_{r,z} f_{r,z}`, `\min_{i} f_{i,j}` | reduce over the subscript indices, checked like `\sum` |
+| `[x_{i} > 0]`, `\left[a_{i} \le b_{i}\right]` | Iverson bracket: 1 where the comparison holds, else 0 (`<`, `>`, `\le`, `\ge`, `\leq`, `\geq`, `\lt`, `\gt`) |
+| `\arccos{x_{i}}` | inverse cosine |
+
+A variable keeps one set of subscripts within a document. To use the same data
+along another axis, load it again under another name or multiply by a Kronecker
+delta loaded from an identity matrix (`\delta_{p,r}`), as the examples do.
+
 An iteration's body can also be marked by indentation, the way an algorithm is
 written: put the iteration in a list item (`Enumerate`) and its statements in
 deeper paragraphs; iterations nest. Inside `s = 1, \ldots, 12`, the index `s`
@@ -89,7 +101,11 @@ with the line of the condition. Other formulas are prose and are ignored.
 is a complete example (softmax regression by gradient descent on six points), and
 [`fixtures/program/runge_kutta_oscillator.lyx`](./fixtures/program/runge_kutta_oscillator.lyx)
 an indented one (classical Runge–Kutta with a stage loop and a recorded
-trajectory); CI runs both and compares the results with numpy.
+trajectory), and [`fixtures/program/equilibrium/equilibrium.lyx`](./fixtures/program/equilibrium/equilibrium.lyx)
+a free-boundary Grad–Shafranov equilibrium (Green's functions by the
+arithmetic–geometric mean, the coil currents by a Newton–Schulz inverse, the
+plasma region by Iverson brackets); CI runs all three and compares the results
+with numpy.
 The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`) is
 [`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
 

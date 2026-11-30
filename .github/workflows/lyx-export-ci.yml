@@ -96,3 +96,20 @@ jobs:
           grep -qx 'c = 0.540303' <<<"$out"
           test "$(wc -l < lyx-export/fixtures/program/trajectory.csv)" -eq 11
           echo "OK: nested iterations ran and match numpy"
+
+      - name: Run a free-boundary equilibrium (\max, Iverson brackets, \arccos)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A Grad-Shafranov equilibrium on a 12x12 Chebyshev grid: Green's
+          # functions from the arithmetic-geometric mean, the coil solve by
+          # Newton-Schulz, the magnetic axis by \max and the plasma region by
+          # Iverson brackets. Axis and separatrix flux must match numpy.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/equilibrium/equilibrium.lyx \
+            --program --output "$RUNNER_TEMP/eq.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/eq.cpp" -o "$RUNNER_TEMP/eq"
+          out=$(cd lyx-export/fixtures/program/equilibrium && "$RUNNER_TEMP/eq" "$RUNNER_TEMP/eqout")
+          echo "$out" | grep -E '^(lambda|nu|iterations)'
+          grep -qx 'lambda = 0.565255' <<<"$out"
+          grep -qx 'nu = 0.235734' <<<"$out"
+          echo "OK: the equilibrium matches numpy"
