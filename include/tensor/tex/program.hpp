@@ -462,10 +462,21 @@ private:
 
 // Number of parts: TENSOR_THREADS if set, else the hardware threads.
 inline std::size_t part_count() {
+#ifdef _MSC_VER
+    // MSVC deprecates std::getenv (C4996); _dupenv_s is its replacement.
+    char* e = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&e, &len, "TENSOR_THREADS") == 0 && e != nullptr) {
+        long v = std::strtol(e, nullptr, 10);
+        std::free(e);
+        if (v > 0) return static_cast<std::size_t>(v);
+    }
+#else
     if (char const* e = std::getenv("TENSOR_THREADS")) {
         long v = std::strtol(e, nullptr, 10);
         if (v > 0) return static_cast<std::size_t>(v);
     }
+#endif
     unsigned h = std::thread::hardware_concurrency();
     return h ? h : 1;
 }
