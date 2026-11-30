@@ -109,15 +109,15 @@ The poloidal flux
 \begin_inset Formula $Z_{z}\leftarrow\text{grid\_z.csv}$
 \end_inset
 
-; the same nodes as sources are 
-\begin_inset Formula $\rho_{p}\leftarrow\text{grid\_r.csv}$
+; the same nodes as sources are written 
+\begin_inset Formula $R_{p}$
 \end_inset
 
 , 
-\begin_inset Formula $\eta_{q}\leftarrow\text{grid\_z.csv}$
+\begin_inset Formula $Z_{q}$
 \end_inset
 
-, with quadrature weights 
+ (a variable under other indices is renamed by position), with quadrature weights 
 \begin_inset Formula $w_{p}\leftarrow\text{weight\_r.csv}$
 \end_inset
 
@@ -125,15 +125,7 @@ The poloidal flux
 \begin_inset Formula $v_{q}\leftarrow\text{weight\_z.csv}$
 \end_inset
 
-. 
-\begin_inset Formula $\delta_{p,r}\leftarrow\text{eye.csv}$
-\end_inset
-
- and 
-\begin_inset Formula $\Delta_{q,z}\leftarrow\text{eye.csv}$
-\end_inset
-
- rename an axis. The coils sit at 
+. The coils sit at 
 \begin_inset Formula $\mathrm{Rc}_{c}\leftarrow\text{coil\_r.csv}$
 \end_inset
 
@@ -179,19 +171,19 @@ A ring current at
 
  switches on: 
 \begin_inset Formula \[
-\Phi_{r,z,p,q}=\left(R_{r}+\rho_{p}\right)\left(R_{r}+\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)
+\Phi_{r,z,p,q}=\left(R_{r}+R_{p}\right)\left(R_{r}+R_{p}\right)+\left(Z_{z}-Z_{q}\right)\left(Z_{z}-Z_{q}\right)
 \]
 \end_inset
 
 
 \begin_inset Formula \[
-o_{r,z,p,q}=\left[\left(R_{r}-\rho_{p}\right)\left(R_{r}-\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)<0.000001\right]
+o_{r,z,p,q}=\left[\left(R_{r}-R_{p}\right)\left(R_{r}-R_{p}\right)+\left(Z_{z}-Z_{q}\right)\left(Z_{z}-Z_{q}\right)<0.000001\right]
 \]
 \end_inset
 
 
 \begin_inset Formula \[
-\mu_{r,z,p,q}=\frac{4R_{r}\rho_{p}}{\Phi_{r,z,p,q}+o_{r,z,p,q}w_{p}v_{q}/3.141593}
+\mu_{r,z,p,q}=\frac{4R_{r}R_{p}}{\Phi_{r,z,p,q}+o_{r,z,p,q}w_{p}v_{q}/3.141593}
 \]
 \end_inset
 
@@ -211,7 +203,7 @@ With the complete elliptic integrals
 
  (rules of the tensor library), the flux of a unit ring current is 
 \begin_inset Formula \[
-G_{r,z,p,q}=4\sqrt{\frac{R_{r}\rho_{p}}{\mu_{r,z,p,q}}}\left(\left(1-\frac{\mu_{r,z,p,q}}{2}\right)\operatorname{K}\left(\mu_{r,z,p,q}\right)-\operatorname{E}\left(\mu_{r,z,p,q}\right)\right)
+G_{r,z,p,q}=4\sqrt{\frac{R_{r}R_{p}}{\mu_{r,z,p,q}}}\left(\left(1-\frac{\mu_{r,z,p,q}}{2}\right)\operatorname{K}\left(\mu_{r,z,p,q}\right)-\operatorname{E}\left(\mu_{r,z,p,q}\right)\right)
 \]
 \end_inset
 
@@ -355,15 +347,9 @@ The coil currents solve the regularised least-squares problem;
 \begin_inset Formula $\epsilon_{c,d}\leftarrow\text{coil\_eye.csv}$
 \end_inset
 
- renames an axis: 
+ is the identity: 
 \begin_inset Formula \[
-\mathrm{Md}_{e,d}=\sum_{c}\epsilon_{c,d}M_{e,c}
-\]
-\end_inset
-
-
-\begin_inset Formula \[
-N_{c,d}=\sum_{e}M_{e,c}\mathrm{Md}_{e,d}+0.0001\epsilon_{c,d}
+N_{c,d}=\sum_{e}M_{e,c}M_{e,d}+0.0001\epsilon_{c,d}
 \]
 \end_inset
 
@@ -426,7 +412,7 @@ F_{r,z}=\sum_{p,q}G_{r,z,p,q}I_{p,q}
 
 
 \begin_inset Formula \[
-y_{d}=\sum_{e}\mathrm{Md}_{e,d}\Xi_{e}
+y_{d}=\sum_{e}M_{e,d}\Xi_{e}
 \]
 \end_inset
 
@@ -468,7 +454,7 @@ s_{r,z}=\frac{\psi_{r,z}-\lambda}{\nu-\lambda}
 
 
 \begin_inset Formula \[
-E_{p,q}=w_{p}v_{q}\sum_{r,z}\delta_{p,r}\Delta_{q,z}\left(\frac{0.3R_{r}}{3}+\frac{0.7\cdot3}{R_{r}}\right)\Theta_{r,z}\sqrt{\Theta_{r,z}}
+E_{p,q}=w_{p}v_{q}\left(\frac{0.3R_{p}}{3}+\frac{0.7\cdot3}{R_{p}}\right)\Theta_{p,q}\sqrt{\Theta_{p,q}}
 \]
 \end_inset
 

@@ -282,3 +282,4 @@ book/docs
 
 # Written by the lyx-export --program fixtures when CI runs them
 lyx-export/fixtures/program/trajectory.csv
+lyx-export/fixtures/program/trajectories.csv

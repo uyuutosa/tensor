@@ -144,14 +144,17 @@ jobs:
           grep -qx 'nu = 0.235734' <<<"$out"
           echo "OK: the equilibrium matches numpy"
 
-      - name: Run the same equilibrium with operation rules (K, E, solve)
+      - name: Run the same equilibrium with operation rules (K, E, solve) and renamed axes
         shell: bash
         run: |
           set -euo pipefail
           # The same paper with \operatorname{K}, \operatorname{E} in place of the
           # arithmetic-geometric-mean loop and \operatorname{solve} in place of the
-          # Newton-Schulz inverse. Same equilibrium; lambda differs from the loop
-          # version in the 6th digit because the loop version writes pi as 3.141593.
+          # Newton-Schulz inverse, and with the axes renamed by writing a variable
+          # under other indices (R_{p}, M_{e,d}) in place of Kronecker deltas.
+          # Same equilibrium; lambda differs from the loop version in the 6th
+          # digit because the loop version writes pi as 3.141593. A variable
+          # written with the wrong number of indices must be rejected.
           python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx \
             --program --output "$RUNNER_TEMP/eqr.cpp"
           g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/eqr.cpp" -o "$RUNNER_TEMP/eqr"
@@ -159,4 +162,12 @@ jobs:
           echo "$out" | grep -E '^(lambda|nu)'
           grep -qx 'lambda = 0.565254' <<<"$out"
           grep -qx 'nu = 0.235734' <<<"$out"
+          sed 's/y_{d}=\\sum_{e}M_{e,d}\\Xi_{e}/y_{d}=\\sum_{e}M_{d}\\Xi_{e}/' \
+            lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx > "$RUNNER_TEMP/rank.lyx"
+          grep -q 'M_{d}' "$RUNNER_TEMP/rank.lyx"
+          if python3 lyx-export/lyx_to_tex.py "$RUNNER_TEMP/rank.lyx" --program --output "$RUNNER_TEMP/rank.cpp" \
+               2> "$RUNNER_TEMP/rank.err"; then
+            echo "a use with too few indices was accepted"; exit 1
+          fi
+          grep -q "'M' has 2 indices (e,c) but is written with 1" "$RUNNER_TEMP/rank.err"
           echo "OK: the rules give the same equilibrium"
