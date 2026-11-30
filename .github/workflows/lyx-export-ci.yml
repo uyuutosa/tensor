@@ -97,6 +97,36 @@ jobs:
           test "$(wc -l < lyx-export/fixtures/program/trajectory.csv)" -eq 11
           echo "OK: nested iterations ran and match numpy"
 
+      - name: Run an independent index in parts (\forall n)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Seven oscillators declared independent with \forall n. The steps
+          # run once per part of n, in threads, and the parts are joined. One
+          # part and three parts (7 = 2 + 2 + 3) must give the same files, and
+          # a paper that sums over n must be rejected.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/oscillators_independent.lyx \
+            --program --output "$RUNNER_TEMP/osc.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/osc.cpp" -o "$RUNNER_TEMP/osc"
+          cd lyx-export/fixtures/program
+          TENSOR_THREADS=1 "$RUNNER_TEMP/osc" "$RUNNER_TEMP/osc1"
+          mv trajectories.csv "$RUNNER_TEMP/traj1.csv"
+          out=$(TENSOR_THREADS=3 "$RUNNER_TEMP/osc" "$RUNNER_TEMP/osc3")
+          echo "$out"
+          grep -qx 'parts: 3 (independent n)' <<<"$out"
+          cmp trajectories.csv "$RUNNER_TEMP/traj1.csv"
+          for f in x c r; do cmp "$RUNNER_TEMP/osc1/$f.csv" "$RUNNER_TEMP/osc3/$f.csv"; done
+          test "$(cut -d, -f1 "$RUNNER_TEMP/osc3/c.csv")" = 0.540303
+          sed 's/c_{n}=\\sum_{l}e_{l}x_{n,l}/c=\\sum_{n}\\sum_{l}e_{l}x_{n,l}/' oscillators_independent.lyx \
+            > "$RUNNER_TEMP/mixed.lyx"
+          if python3 ../../lyx_to_tex.py "$RUNNER_TEMP/mixed.lyx" --program --output "$RUNNER_TEMP/mixed.cpp" \
+               2> "$RUNNER_TEMP/mixed.err"; then
+            echo "a sum over n was accepted"; exit 1
+          fi
+          grep -q 'so n is not independent' "$RUNNER_TEMP/mixed.err"
+          rm trajectories.csv
+          echo "OK: parts join to the serial result; mixing n is rejected"
+
       - name: Run a free-boundary equilibrium (\max, Iverson brackets, \arccos)
         shell: bash
         run: |

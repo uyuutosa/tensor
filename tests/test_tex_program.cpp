@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -17,6 +18,18 @@ using tensor::tex::ct::bind;
 using namespace tensor::tex::ct::literals;
 
 namespace {
+void set_threads(char const* v) {
+#ifdef _WIN32
+    _putenv_s("TENSOR_THREADS", v ? v : "");
+#else
+    if (v) {
+        ::setenv("TENSOR_THREADS", v, 1);
+    } else {
+        ::unsetenv("TENSOR_THREADS");
+    }
+#endif
+}
+
 std::string write_temp(std::string const& name, std::string const& text) {
     auto path = std::filesystem::temp_directory_path() / ("tensor_tex_program_" + name);
     std::ofstream(path) << text;
@@ -111,4 +124,52 @@ TEST_CASE("program: Recorder appends one line per write") {
     std::ifstream in(path);
     std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(all == "# shape: 2  labels: l\n1,2\n1,2\n");
+}
+
+TEST_CASE("program: Split runs parts of an independent index and joins them in order") {
+    tp::Extents ext;
+    // x_{l,n}: the independent axis n is second, so a part takes columns.
+    auto x = tp::load_csv<double, "l", "n">(ext, write_temp("split.csv", "1,2,3,4,5\n10,20,30,40,50\n"), "doc.lyx:1");
+    auto w = tp::load_csv<double, "l">(ext, write_temp("split_w.csv", "1\n2\n"), "doc.lyx:2");
+    std::string const rec = write_temp("split_rec.csv", "");
+    std::string const dir = (std::filesystem::temp_directory_path() / "tensor_tex_program_split").string();
+    std::filesystem::create_directories(dir);
+    for (char const* threads : {"1", "3"}) {
+        set_threads(threads);
+        tp::Split split(ext, "n", "doc.lyx:3");
+        split.run([&](tp::Part& part) {
+            auto xp = part.take(x);
+            auto wp = part.take(w);  // no axis n: used whole (no CHECK here: doctest is not thread-safe)
+            auto y = R"(y_{n}=\sum_{l}w_{l}x_{l,n})"_tex(bind<"x">(xp), bind<"w">(wp));
+            part.rec.write(rec, y, "doc.lyx:4");
+            part.rec.write(rec, xp, "doc.lyx:5");
+            part.keep("y", y);
+        });
+        split.finish(dir);
+        std::ifstream in(dir + "/y.csv");
+        std::string line;
+        std::getline(in, line);
+        CHECK(line == "21,42,63,84,105");
+        std::ifstream r(rec);
+        std::string head, y_line, x_line;
+        std::getline(r, head);
+        std::getline(r, y_line);
+        std::getline(r, x_line);
+        CHECK(head == "# shape: 5  labels: n");
+        CHECK(y_line == "21,42,63,84,105");
+        CHECK(x_line == "1,2,3,4,5,10,20,30,40,50");
+    }
+    set_threads(nullptr);
+}
+
+TEST_CASE("program: an error in one part stops the Split") {
+    tp::Extents ext;
+    ext.record("n", 4, "doc.lyx:1");
+    set_threads("2");
+    tp::Split split(ext, "n", "doc.lyx:1");
+    set_threads(nullptr);
+    CHECK_THROWS_AS(split.run([](tp::Part& part) {
+        if (!part.first()) throw std::runtime_error("doc.lyx:9: failed");
+    }),
+                    std::runtime_error);
 }
