@@ -17,6 +17,10 @@ algorithm written the way a paper writes one:
   variable, so the check runs on a renamed left-hand side).
 - ``x_{n,l} \\rightarrow \\text{orbit.csv}`` — record: append the tensor to a
   CSV file each time the statement runs.
+- ``\\forall n`` — the index ``n`` is independent: no step combines different
+  ``n`` (checked). The steps then run once per part of ``n``, each part in its
+  own thread (``TENSOR_THREADS``, default: the hardware threads), and the
+  records and results are joined in order — the same values as one run.
 
 An iteration's body is the deeper paragraphs after it when the document is
 indented (an algorithm in a list); iterations then nest. Inside an iteration
@@ -53,6 +57,7 @@ def _is_call(s: str, cmd: str, name: Optional[str], j: int) -> bool:
     return rest.startswith("(") or rest.startswith("\\left(")
 WRAPPED_INDEX = {"mathsf", "mathrm", "text", "name", "mathit"}
 
+INDEPENDENT_RE = re.compile(r"^\\forall\s*([A-Za-z])$")
 LOOP_RE = re.compile(r"^([A-Za-z])\s*=\s*1\s*,\s*\\(?:ldots|dots|cdots)\s*,\s*(\d+)$")
 NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 TEXT_RE = re.compile(r"^\\(?:text|texttt|mathtt)\{(.*)\}$")
@@ -186,6 +191,10 @@ def classify(formulas) -> List[Stmt]:
     for f in formulas:
         body = f.body.strip()
         depth = getattr(f, "depth", 0)
+        m = INDEPENDENT_RE.match(body)
+        if m:
+            stmts.append(Stmt("independent", f.line_no, body, letter=m.group(1), depth=depth))
+            continue
         m = LOOP_RE.match(body)
         if m:
             stmts.append(Stmt("loop", f.line_no, body, count=int(m.group(2)), letter=m.group(1), depth=depth))
@@ -335,10 +344,42 @@ def _structure(stmts: List[Stmt], start: int, end: int) -> list:
     return nodes
 
 
+def _independent(stmts: List[Stmt], source: str) -> Optional[Tuple[str, int]]:
+    """The index declared independent by "\\forall n", checked: no step may
+    combine different rows of it. Then the steps can run on parts of the index
+    (in threads) and the parts joined, with the same result as one run."""
+    decl = [s for s in stmts if s.kind == "independent"]
+    if not decl:
+        return None
+    if len(decl) > 1:
+        raise DocumentError(f"{source}:{decl[1].line}: only one index can be declared independent")
+    d = decl[0]
+    n = d.letter
+    first = next((k for k, s in enumerate(stmts) if s.kind == "loop"), len(stmts))
+    if stmts.index(d) > first or d.depth:
+        raise DocumentError(f"{source}:{d.line}: declare the independent index before the iteration")
+    for s in stmts:
+        if s.kind == "loop" and s.letter == n:
+            raise DocumentError(f"{source}:{s.line}: '{n}' is declared independent, so it cannot be iterated")
+    carries = {s.target.name for s in stmts if s.target and n in (s.target.labels or [])}
+    for s in stmts:
+        if s.kind not in ("equation", "update") or n in (s.target.labels or []):
+            continue
+        mixed = sorted({u for u in s.uses if u in carries})
+        if mixed:
+            raise DocumentError(
+                f"{source}:{s.line}: '{s.target.name}' has no index {n} but uses {', '.join(mixed)}, which "
+                f"has: this step combines different {n}, so {n} is not independent")
+    return n, d.line
+
+
 def emit_program(formulas, source: str) -> str:
     """Emit a C++ program that runs the document (see the module docstring)."""
     stmts = classify(formulas)
+    split = _independent(stmts, source)
+    stmts = [s for s in stmts if s.kind != "independent"]
     tree = _structure(stmts, 0, len(stmts))
+    pre: List[str] = []  # data, read once before the parts (independent index)
 
     decls: List[str] = []
     reports: List[str] = []
@@ -392,8 +433,9 @@ def emit_program(formulas, source: str) -> str:
                 code.append(f"{pad}for (std::size_t {cv} = 0; {cv} < {s.count}; ++{cv}) {{")
                 code += emit(body, level + 1, {**fixed, s.letter: cv})
                 code.append(f"{pad}}}")
-                if level == 1:
-                    code.append(f'{pad}std::printf("iterations: {s.count}\\n");')
+                if level == top:
+                    guard = "if (part.first()) " if split else ""
+                    code.append(f'{pad}{guard}std::printf("iterations: {s.count}\\n");')
                 continue
             s = node[1]
             name = s.target.name
@@ -402,7 +444,12 @@ def emit_program(formulas, source: str) -> str:
                 if fixed:
                     raise DocumentError(f"{where(s)}: data and initial values go before the iteration")
                 targs = _labels_targs(s.target.labels)
-                if s.kind == "load":
+                if s.kind == "load" and split:
+                    pre.append(f'#line {s.line} "{source}"')
+                    pre.append(f'    auto {_cid(name)}_all = tp::load_csv<double{targs}>(ext_all, "{s.path}", '
+                               f'"{where(s)}");')
+                    code.append(f"{pad}auto {_cid(name)} = part.take({_cid(name)}_all);")
+                elif s.kind == "load":
                     code.append(f'{pad}auto {_cid(name)} = tp::load_csv<double{targs}>(ext, "{s.path}", "{where(s)}");')
                 else:
                     code.append(f'{pad}auto {_cid(name)} = tp::fill<double{targs}>(ext, {s.value}, "{where(s)}");')
@@ -451,7 +498,8 @@ def emit_program(formulas, source: str) -> str:
                     reports.append(name)
         return code
 
-    code = emit(tree, 1, {})
+    top = 2 if split else 1
+    code = emit(tree, top, {})
     out = [
         f"// Generated by lyx_to_tex.py --program from {source}.",
         "// Equations are _tex literals checked by the compiler; conditions become",
@@ -474,13 +522,23 @@ def emit_program(formulas, source: str) -> str:
         "int main(int argc, char** argv) try {",
         '    std::string const out = argc > 1 ? argv[1] : "results";',
         "    std::filesystem::create_directories(out);",
-        "    tp::Extents ext;",
-        "    tp::Recorder rec;",
-        *decls,
-        *code,
     ]
-    for name in reports:
-        out.append(f'    tp::report("{name}", {ref(name)}, out);')
+    if split:
+        letter, line = split
+        out += ["    tp::Extents ext_all;", *pre,
+                f'#line {line} "{source}"',
+                f'    tp::Split split(ext_all, "{letter}", "{source}:{line}");',
+                "    split.run([&](tp::Part& part) {",
+                "        tp::Extents const& ext = part.ext;",
+                "        tp::Recorder& rec = part.rec;",
+                "        (void)ext;",
+                "        (void)rec;",
+                *["    " + d for d in decls], *code]
+        out += [f'        part.keep("{name}", {ref(name)});' for name in reports]
+        out += ["    });", "    split.finish(out);"]
+    else:
+        out += ["    tp::Extents ext;", "    tp::Recorder rec;", *decls, *code]
+        out += [f'    tp::report("{name}", {ref(name)}, out);' for name in reports]
     out += [
         "    return 0;",
         "} catch (std::exception const& e) {",
