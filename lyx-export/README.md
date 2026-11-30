@@ -63,6 +63,7 @@ algorithm, in math insets next to the equations:
 | `z_{n,c} = \sum_{f} X_{n,f} W_{f,c} + b_{c}` | a definition, checked by the compiler |
 | `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
 | `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
+| `\forall n` | `n` is independent: no step combines different `n` (checked); the steps run once per part of `n`, in threads, and the parts are joined |
 
 Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` and `\sum_{i}`:
 
@@ -77,8 +78,15 @@ Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` an
 A rule is a name, an index signature (how the result's indices follow from the
 arguments', checked by the compiler) and an implementation; the table is `kRules`
 in `include/tensor/tex/static.hpp`. Built with `-fopenmp`, large contractions and
-elementwise operations (above 2^20 iterations) run on threads; independent work
-such as separate field lines is still faster split across processes.
+elementwise operations (above 2^20 iterations) run on threads. Many small
+operations gain nothing from that; independent work does. Declare it with
+`\forall n` (for separate field lines, say): the generator rejects any step whose
+result has no `n` but whose operands do (a sum over `n`, or a scalar taken from a
+row), then runs the steps once per part of `n` in its own thread
+(`TENSOR_THREADS`, default the hardware threads) and joins the records and
+results in order. Each part does the same arithmetic as one run over all rows,
+so the output is the same bit for bit; a field-line paper of 160 lines and 960
+steps ran in 10 s on 20 threads instead of 103 s.
 
 A variable keeps one set of subscripts within a document. To use the same data
 along another axis, load it again under another name or multiply by a Kronecker
@@ -114,7 +122,10 @@ a free-boundary Grad–Shafranov equilibrium (Green's functions by the
 arithmetic–geometric mean, the coil currents by a Newton–Schulz inverse, the
 plasma region by Iverson brackets); CI runs all three and compares the results
 with numpy.
-The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`) is
+[`fixtures/program/oscillators_independent.lyx`](./fixtures/program/oscillators_independent.lyx)
+runs seven oscillators declared independent; CI checks that one part and three
+parts give the same files.
+The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`, `Split`) is
 [`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
 
 ## Use it as a LyX plugin (recommended)
