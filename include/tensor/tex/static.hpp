@@ -50,6 +50,10 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -142,7 +146,35 @@ enum class Kind : unsigned char {
     Max, Min,        // \max_{i} / \min_{i}: reduce over the bound indices, like \sum
     Arccos,
     Lt, Le, Gt, Ge,  // Iverson bracket [a < b]: 1 where the comparison holds, else 0
+    Call,            // \operatorname{f}\left(x, y\right): a rule from kRules (id in Node::num)
 };
+
+// ─── Operation rules ─────────────────────────────────────────────────────
+// A rule is a named operation with an index signature (how the free indices of
+// the result follow from those of the arguments, checked at compile time) and an
+// implementation (detail::eval_call). Elementwise rules keep the union of their
+// arguments' indices; solve(A_{c,d}, b_{c,...}) contracts the index the two share.
+enum class Sig : unsigned char { Elementwise, Solve };
+struct Rule {
+    std::string_view name;
+    int arity;
+    Sig sig;
+};
+inline constexpr Rule kRules[] = {
+    {"abs", 1, Sig::Elementwise},   {"sign", 1, Sig::Elementwise},  {"floor", 1, Sig::Elementwise},
+    {"ceil", 1, Sig::Elementwise},  {"erf", 1, Sig::Elementwise},
+    {"K", 1, Sig::Elementwise},     // complete elliptic integral of the first kind, parameter m = k^2
+    {"E", 1, Sig::Elementwise},     // ... of the second kind
+    {"pow", 2, Sig::Elementwise},   {"atan2", 2, Sig::Elementwise}, {"hypot", 2, Sig::Elementwise},
+    {"max", 2, Sig::Elementwise},   {"min", 2, Sig::Elementwise},
+    {"solve", 2, Sig::Solve},       // x_{d} with sum_d A_{c,d} x_{d} = b_{c} (c: the index A and b share)
+};
+[[nodiscard]] constexpr int find_rule(std::string_view name) noexcept {
+    for (int i = 0; i < static_cast<int>(std::size(kRules)); ++i) {
+        if (kRules[i].name == name) return i;
+    }
+    return -1;
+}
 
 struct Node {
     Kind kind = Kind::Num;
@@ -151,6 +183,7 @@ struct Node {
     long long num = 0;   // Num: value * kNumScale (integer so the type stays structural & exact)
     int a = -1;          // first child
     int b = -1;          // second child
+    int c = -1;          // third child (rules with three arguments)
     IndexSet free{};     // free indices of this subtree (filled by analysis)
 };
 
@@ -166,6 +199,7 @@ enum class Error : unsigned char {
     InconsistentVariable,   // 7 (same variable, two subscript sets)
     LhsVariableOnRhs,
     Capacity,
+    RuleSignature,          // a rule's arguments do not have the indices its signature needs
 };
 
 struct Equation {
@@ -445,6 +479,7 @@ private:
         if (eat_cmd("\\cos")) return unary_fn(Kind::Cos);
         if (eat_cmd("\\arccos")) return unary_fn(Kind::Arccos);
         if (is_digit(c)) return parse_number();
+        if (int call = parse_call(); call != -2) return call;
         return parse_indexed();
     }
 
@@ -472,6 +507,47 @@ private:
         if (left_right && !eat_cmd("\\right")) return fail_syntax_i();
         if (!eat(']')) return fail_syntax_i();
         return e;
+    }
+
+    // \operatorname{f}( ... ) with f in kRules. Returns -2 (and consumes nothing) when
+    // the input is not a call, so \operatorname{name} alone stays a variable name.
+    constexpr int parse_call() noexcept {
+        std::size_t const save = p_;
+        if (!eat_cmd("\\operatorname")) return -2;
+        Name fn{};
+        if (!eat('{') || !parse_word(fn) || !eat('}')) {
+            p_ = save;
+            return -2;
+        }
+        int const id = find_rule(fn.view());
+        skip_ws();
+        bool const lr = eat_cmd("\\left");
+        if (!eat('(')) {
+            p_ = save;
+            return -2;
+        }
+        if (id < 0) return fail_syntax_i();  // \operatorname{f}(...) with no rule f: not a product
+        int args[3] = {-1, -1, -1};
+        int n = 0;
+        for (;;) {
+            if (n == 3) return fail_syntax_i();
+            args[n++] = parse_expr();
+            if (failed()) return -1;
+            skip_ws();
+            if (eat(',')) continue;
+            break;
+        }
+        if (lr && !eat_cmd("\\right")) return fail_syntax_i();
+        if (!eat(')')) return fail_syntax_i();
+        if (n != kRules[id].arity) return fail_syntax_i();
+        Node node{};
+        node.kind = Kind::Call;
+        node.num = id;
+        node.var = fn;
+        node.a = args[0];
+        node.b = args[1];
+        node.c = args[2];
+        return new_node(node);
     }
 
     constexpr int unary_fn(Kind k) noexcept {
@@ -694,6 +770,39 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
             n.free = set_union(eq.nodes[n.a].free, eq.nodes[n.b].free, ok);
             if (!ok) eq.error = Error::Capacity;
             return ok;
+        case Kind::Call: {
+            int const ch[3] = {n.a, n.b, n.c};
+            for (int k : ch) {
+                if (k >= 0 && !analyze_node(eq, k)) return false;
+            }
+            Rule const& r = kRules[n.num];
+            if (r.sig == Sig::Elementwise) {
+                IndexSet f{};
+                for (int k : ch) {
+                    if (k >= 0) f = set_union(f, eq.nodes[k].free, ok);
+                }
+                if (!ok) eq.error = Error::Capacity;
+                n.free = f;
+                return ok;
+            }
+            // Solve: A has two indices; exactly one of them (the row) is shared with b.
+            IndexSet const& A = eq.nodes[n.a].free;
+            IndexSet const& b = eq.nodes[n.b].free;
+            int shared = 0;
+            for (std::size_t i = 0; i < A.n; ++i) shared += b.contains(A.items[i]) ? 1 : 0;
+            if (A.n != 2 || shared != 1) {
+                eq.error = Error::RuleSignature;
+                eq.error_name = n.var;
+                return false;
+            }
+            IndexSet row{};
+            for (std::size_t i = 0; i < A.n; ++i) {
+                if (b.contains(A.items[i])) row.insert(A.items[i]);
+            }
+            n.free = set_union(set_minus(A, row), set_minus(b, row), ok);
+            if (!ok) eq.error = Error::Capacity;
+            return ok;
+        }
         case Kind::Sum:
         case Kind::Max:
         case Kind::Min: {
@@ -759,6 +868,9 @@ inline constexpr Equation equation_of = analyze(S.view());
         case Error::InconsistentVariable: return "variable '" + nm + "' used with two different subscript sets";
         case Error::LhsVariableOnRhs: return "left-hand variable '" + nm + "' also occurs on the right-hand side";
         case Error::Capacity: return "equation exceeds the fixed capacity of tensor::tex::ct";
+        case Error::RuleSignature:
+            return "\\operatorname{" + nm + "}: the arguments do not have the indices the rule needs "
+                   "(solve: A with two indices, exactly one shared with b)";
     }
     return "unknown error";
 }
@@ -818,6 +930,12 @@ struct bound_name_not_in_equation {
 template <core::FixedString Name>
 struct name_bound_twice {
     static_assert(always_false<Name>, "tex: the same name is bound twice");
+};
+template <core::FixedString Rule>
+struct rule_signature_mismatch {
+    static_assert(always_false<Rule>,
+                  "tex: a rule's arguments do not have the indices its signature needs "
+                  "(solve: A with two indices, exactly one shared with b)");
 };
 template <core::FixedString Variable, core::FixedString Subscript, core::FixedString TensorLabels>
 struct subscript_does_not_match_tensor_labels {
@@ -879,6 +997,8 @@ constexpr void report() {
         (void)sizeof(error::lhs_variable_on_rhs<fs<E.error_name>>);
     } else if constexpr (E.error == Error::Capacity) {
         (void)sizeof(error::capacity_exceeded<E.count>);
+    } else if constexpr (E.error == Error::RuleSignature) {
+        (void)sizeof(error::rule_signature_mismatch<fs<E.error_name>>);
     }
 }
 
@@ -974,6 +1094,58 @@ void for_each_strided(std::vector<std::size_t> const& extents,
     }
 }
 
+// Work below this many inner iterations stays on one thread. Measured: at 2^15 a
+// field-line paper (many contractions of ~10^5 elements per step) ran 66x slower
+// than independent processes; thread start-up and spinning dominate small work.
+inline constexpr std::size_t kParallelMin = std::size_t{1} << 20;
+
+// for_each_strided split across OpenMP threads along axis 0. The caller puts an
+// axis of the RESULT first, so threads write disjoint elements. Without OpenMP
+// (no -fopenmp) this is the serial loop.
+template <std::size_t K, class F>
+void for_each_strided_par(std::vector<std::size_t> const& extents,
+                          std::array<std::vector<std::size_t>, K> const& strides, F const& f) {
+#ifdef _OPENMP
+    std::size_t total = 1;
+    for (auto e : extents) total *= e;
+    if (!extents.empty() && total >= kParallelMin && extents[0] >= 2) {
+        std::size_t const n0 = extents[0];
+        int const nt = static_cast<int>(std::min<std::size_t>(static_cast<std::size_t>(omp_get_max_threads()), n0));
+        if (nt > 1) {
+#pragma omp parallel for schedule(static)
+            for (int c = 0; c < nt; ++c) {
+                std::size_t const lo = n0 * static_cast<std::size_t>(c) / static_cast<std::size_t>(nt);
+                std::size_t const hi = n0 * static_cast<std::size_t>(c + 1) / static_cast<std::size_t>(nt);
+                if (lo == hi) continue;
+                std::vector<std::size_t> e = extents;
+                e[0] = hi - lo;
+                std::array<std::size_t, K> off{};
+                for (std::size_t k = 0; k < K; ++k) off[k] = strides[k][0] * lo;
+                for_each_strided<K>(e, strides, [&](std::array<std::size_t, K> o) {
+                    for (std::size_t k = 0; k < K; ++k) o[k] += off[k];
+                    f(o);
+                });
+            }
+            return;
+        }
+    }
+#endif
+    for_each_strided<K>(extents, strides, f);
+}
+
+// Move the largest result axis (a label not in `bound`) to the front, so a
+// parallel loop over axis 0 writes disjoint parts of the result.
+inline void result_axis_first(std::vector<std::string>& all, std::vector<std::size_t>& ext, IndexSet const& bound) {
+    std::size_t best = all.size();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (bound.contains(make_name(all[i]))) continue;
+        if (best == all.size() || ext[i] > ext[best]) best = i;
+    }
+    if (best == all.size() || best == 0) return;
+    std::rotate(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(best), all.begin() + static_cast<std::ptrdiff_t>(best) + 1);
+    std::rotate(ext.begin(), ext.begin() + static_cast<std::ptrdiff_t>(best), ext.begin() + static_cast<std::ptrdiff_t>(best) + 1);
+}
+
 // Row-major strides of `extents`.
 [[nodiscard]] inline std::vector<std::size_t> row_major(std::vector<std::size_t> const& extents) {
     std::vector<std::size_t> s(extents.size(), 1);
@@ -1017,10 +1189,13 @@ NamedArray<T> broadcast_binary(NamedArray<T> const& a, NamedArray<T> const& b, O
     T* out = r.data.data();
     T const* pa = a.data.data();
     T const* pb = b.data.data();
-    for_each_strided<3>(r.extents, {row_major(r.extents), sa, sb},
-                        [&](std::array<std::size_t, 3> const& o) { out[o[0]] = op(pa[o[1]], pb[o[2]]); });
+    for_each_strided_par<3>(r.extents, {row_major(r.extents), sa, sb},
+                            [&](std::array<std::size_t, 3> const& o) { out[o[0]] = op(pa[o[1]], pb[o[2]]); });
     return r;
 }
+
+template <class T>
+NamedArray<T> permute_to(NamedArray<T> const& a, std::vector<std::string> const& order);
 
 template <class T>
 NamedArray<T> sum_over(NamedArray<T> const& a, IndexSet const& bound) {
@@ -1065,6 +1240,72 @@ NamedArray<T> extreme_over(NamedArray<T> const& a, IndexSet const& bound, Pick p
     return r;
 }
 
+// solve(A, b): A has the row label `row` (shared with b) and the column label `col`.
+// The result has b's labels with `row` replaced by `col`: sum_col A x = b per batch.
+template <class T>
+NamedArray<T> solve_named(NamedArray<T> const& A, NamedArray<T> const& b) {
+    if (A.labels.size() != 2) throw std::invalid_argument("tex: solve needs a matrix");
+    std::size_t ri = b.find(A.labels[0]) < b.labels.size() ? 0 : 1;
+    std::string const row = A.labels[ri], col = A.labels[1 - ri];
+    std::size_t const n = A.extents[ri];
+    if (A.extents[1 - ri] != n) throw std::invalid_argument("tex: solve needs a square matrix ('" + row + "', '" + col + "')");
+    // M[i][j] = A[row = i, col = j]
+    std::vector<T> M(n * n);
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < n; ++j) M[i * n + j] = ri == 0 ? A.data[i * n + j] : A.data[j * n + i];
+    // LU with partial pivoting.
+    std::vector<std::size_t> piv(n);
+    for (std::size_t k = 0; k < n; ++k) {
+        std::size_t p = k;
+        for (std::size_t i = k + 1; i < n; ++i)
+            if (std::abs(M[i * n + k]) > std::abs(M[p * n + k])) p = i;
+        if (M[p * n + k] == T{}) throw std::domain_error("tex: solve: the matrix is singular");
+        piv[k] = p;
+        if (p != k)
+            for (std::size_t j = 0; j < n; ++j) std::swap(M[k * n + j], M[p * n + j]);
+        for (std::size_t i = k + 1; i < n; ++i) {
+            M[i * n + k] /= M[k * n + k];
+            for (std::size_t j = k + 1; j < n; ++j) M[i * n + j] -= M[i * n + k] * M[k * n + j];
+        }
+    }
+    // b as (row, batch...).
+    std::vector<std::string> order{row};
+    for (auto const& l : b.labels)
+        if (l != row) order.push_back(l);
+    NamedArray<T> bb = permute_to(b, order);
+    std::size_t const nb = n ? bb.data.size() / n : 0;
+    NamedArray<T> x = bb;
+    x.labels[0] = col;
+    for (std::size_t c = 0; c < nb; ++c) {
+        auto at = [&](std::size_t i) -> T& { return x.data[i * nb + c]; };
+        for (std::size_t k = 0; k < n; ++k)
+            if (piv[k] != k) std::swap(at(k), at(piv[k]));
+        for (std::size_t i = 1; i < n; ++i)
+            for (std::size_t j = 0; j < i; ++j) at(i) -= M[i * n + j] * at(j);
+        for (std::size_t i = n; i-- > 0;) {
+            for (std::size_t j = i + 1; j < n; ++j) at(i) -= M[i * n + j] * at(j);
+            at(i) /= M[i * n + i];
+        }
+    }
+    return x;
+}
+
+// Complete elliptic integrals K(m), E(m) by the arithmetic-geometric mean (m = k^2 < 1).
+template <class T>
+std::pair<T, T> ellip_ke(T m) {
+    T a = 1, b = std::sqrt(1 - m), s = m / 2, w = T{0.5};
+    for (int i = 0; i < 40 && std::abs(a - b) > std::numeric_limits<T>::epsilon() * a; ++i) {
+        T const c = (a - b) / 2;
+        T const g = std::sqrt(a * b);
+        a = (a + b) / 2;
+        b = g;
+        w *= 2;
+        s += w * c * c;
+    }
+    T const K = static_cast<T>(3.14159265358979323846) / (2 * a);
+    return {K, K * (1 - s)};
+}
+
 template <class T>
 NamedArray<T> permute_to(NamedArray<T> const& a, std::vector<std::string> const& order) {
     NamedArray<T> r;
@@ -1105,14 +1346,15 @@ NamedArray<T> sum_of_product(NamedArray<T> const& a, NamedArray<T> const& b, Ind
         }
     }
     r.data.assign(product(r.extents), T{});
+    result_axis_first(all, ext, bound);
     auto sa = strides_against(a, all);
     auto sb = strides_against(b, all);
     auto sr = strides_against(r, all);
     T* out = r.data.data();
     T const* pa = a.data.data();
     T const* pb = b.data.data();
-    for_each_strided<3>(ext, {sr, sa, sb},
-                        [&](std::array<std::size_t, 3> const& o) { out[o[0]] += pa[o[1]] * pb[o[2]]; });
+    for_each_strided_par<3>(ext, {sr, sa, sb},
+                            [&](std::array<std::size_t, 3> const& o) { out[o[0]] += pa[o[1]] * pb[o[2]]; });
     return r;
 }
 
@@ -1144,6 +1386,7 @@ NamedArray<T> sum_of_factors(std::vector<NamedArray<T>> const& fs, IndexSet cons
         }
     }
     r.data.assign(product(r.extents), T{});
+    result_axis_first(all, ext, bound);
     std::size_t const R = all.size();
     std::size_t const K = fs.size();
     // strides[d][k]: stride of operand k (0 = result) along axis d.
@@ -1160,35 +1403,57 @@ NamedArray<T> sum_of_factors(std::vector<NamedArray<T>> const& fs, IndexSet cons
     for (std::size_t k = 0; k < K; ++k) src[k] = fs[k].data.data();
     T* out = r.data.data();
     if (product(ext) == 0) return r;
-    std::vector<std::size_t> base(K + 1, 0), off(K + 1), idx(R, 0);
     std::size_t const inner = R ? ext[R - 1] : 1;
     std::size_t const* step = R ? &st[(R - 1) * (K + 1)] : nullptr;
-    for (;;) {
-        off = base;
-        for (std::size_t t = 0; t < inner; ++t) {
-            T v = src[0][off[1]];
-            for (std::size_t k = 1; k < K; ++k) v *= src[k][off[k + 1]];
-            out[off[0]] += v;
-            if (step) {
-                for (std::size_t k = 0; k <= K; ++k) off[k] += step[k];
-            }
+    // One block of axis 0 (rows lo..hi); with R < 2 the whole loop.
+    auto run = [&](std::size_t lo, std::size_t hi) {
+        std::vector<std::size_t> base(K + 1, 0), off(K + 1), idx(R, 0), e = ext;
+        if (R >= 2) {
+            e[0] = hi - lo;
+            for (std::size_t k = 0; k <= K; ++k) base[k] = st[k] * lo;
         }
-        if (R < 2) return r;
-        std::size_t d = R - 1;
-        bool done = true;
-        while (d > 0) {
-            --d;
-            ++idx[d];
-            for (std::size_t k = 0; k <= K; ++k) base[k] += st[d * (K + 1) + k];
-            if (idx[d] < ext[d]) {
-                done = false;
-                break;
+        for (;;) {
+            off = base;
+            for (std::size_t t = 0; t < inner; ++t) {
+                T v = src[0][off[1]];
+                for (std::size_t k = 1; k < K; ++k) v *= src[k][off[k + 1]];
+                out[off[0]] += v;
+                if (step) {
+                    for (std::size_t k = 0; k <= K; ++k) off[k] += step[k];
+                }
             }
-            for (std::size_t k = 0; k <= K; ++k) base[k] -= st[d * (K + 1) + k] * ext[d];
-            idx[d] = 0;
+            if (R < 2) return;
+            std::size_t d = R - 1;
+            bool done = true;
+            while (d > 0) {
+                --d;
+                ++idx[d];
+                for (std::size_t k = 0; k <= K; ++k) base[k] += st[d * (K + 1) + k];
+                if (idx[d] < e[d]) {
+                    done = false;
+                    break;
+                }
+                for (std::size_t k = 0; k <= K; ++k) base[k] -= st[d * (K + 1) + k] * e[d];
+                idx[d] = 0;
+            }
+            if (done) return;
         }
-        if (done) return r;
+    };
+#ifdef _OPENMP
+    if (R >= 2 && product(ext) >= kParallelMin && ext[0] >= 2 && !bound.contains(make_name(all[0]))) {
+        std::size_t const n0 = ext[0];
+        int const nt = static_cast<int>(std::min<std::size_t>(static_cast<std::size_t>(omp_get_max_threads()), n0));
+#pragma omp parallel for schedule(static)
+        for (int c = 0; c < nt; ++c) {
+            std::size_t const lo = n0 * static_cast<std::size_t>(c) / static_cast<std::size_t>(nt);
+            std::size_t const hi = n0 * static_cast<std::size_t>(c + 1) / static_cast<std::size_t>(nt);
+            if (lo < hi) run(lo, hi);
+        }
+        return r;
     }
+#endif
+    run(0, R ? ext[0] : 1);
+    return r;
 }
 
 template <class T, class Lookup>
@@ -1241,6 +1506,26 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         case Kind::Ge:
             return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
                                     [](T x, T y) { return x >= y ? T{1} : T{0}; });
+        case Kind::Call: {
+            std::string_view const fn = kRules[n.num].name;
+            if (fn == "solve") return solve_named(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup));
+            if (kRules[n.num].arity == 2) {
+                auto x = eval_node<T>(eq, n.a, lookup);
+                auto y = eval_node<T>(eq, n.b, lookup);
+                if (fn == "pow") return broadcast_binary(x, y, [](T u, T v) { return static_cast<T>(std::pow(u, v)); });
+                if (fn == "atan2") return broadcast_binary(x, y, [](T u, T v) { return static_cast<T>(std::atan2(u, v)); });
+                if (fn == "hypot") return broadcast_binary(x, y, [](T u, T v) { return static_cast<T>(std::hypot(u, v)); });
+                if (fn == "max") return broadcast_binary(x, y, [](T u, T v) { return u > v ? u : v; });
+                return broadcast_binary(x, y, [](T u, T v) { return u < v ? u : v; });  // min
+            }
+            if (fn == "abs") return unary([](T v) { return static_cast<T>(std::abs(v)); });
+            if (fn == "sign") return unary([](T v) { return v > 0 ? T{1} : (v < 0 ? T{-1} : T{0}); });
+            if (fn == "floor") return unary([](T v) { return static_cast<T>(std::floor(v)); });
+            if (fn == "ceil") return unary([](T v) { return static_cast<T>(std::ceil(v)); });
+            if (fn == "erf") return unary([](T v) { return static_cast<T>(std::erf(v)); });
+            if (fn == "K") return unary([](T v) { return ellip_ke(v).first; });
+            return unary([](T v) { return ellip_ke(v).second; });  // E
+        }
         case Kind::Max: return extreme_over(eval_node<T>(eq, n.a, lookup), n.idx, [](T v, T cur) { return v > cur; });
         case Kind::Min: return extreme_over(eval_node<T>(eq, n.a, lookup), n.idx, [](T v, T cur) { return v < cur; });
         case Kind::Add:
