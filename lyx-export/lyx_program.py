@@ -241,7 +241,7 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
                 continue
             cmd = m.group(1)
             j = i + len(m.group(0))
-            if cmd in ("sum",):
+            if cmd in ("sum", "max", "min"):
                 k = j
                 while k < len(s) and s[k] == " ":
                     k += 1
@@ -249,7 +249,7 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
                     script, k2 = _skip_script(s, k)
                     for lab in _labels(script):
                         if lab in fixed:
-                            raise DocumentError(f"{where}: the sum runs over '{lab}', which the iteration fixes")
+                            raise DocumentError(f"{where}: the \\{cmd} runs over '{lab}', which the iteration fixes")
                     out.append(s[i:k2])
                     i = k2
                     continue
