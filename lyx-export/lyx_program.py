@@ -20,6 +20,10 @@ algorithm written the way a paper writes one:
 - ``R_{p}`` after ``R_{r} \\leftarrow ...`` — the same values along an axis
   named ``p``: a variable written under other indices than it was declared
   with has its axes renamed by position (no Kronecker delta needed).
+- ``\\delta_{p,k}`` — the Kronecker delta, when the document does not define
+  ``\\delta`` itself: 1 where the two indices are equal, 0 elsewhere. It takes
+  the traces a rename cannot write (``\\sum_{p,k} \\delta_{p,k} R_{k,p}``) and
+  needs no identity matrix read from a file.
 - ``\\forall n`` — the index ``n`` is independent: no step combines different
   ``n`` (checked). The steps then run once per part of ``n``, each part in its
   own thread (``TENSOR_THREADS``, default: the hardware threads), and the
@@ -406,6 +410,56 @@ def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[
     return "".join(out), renames
 
 
+DELTA_RE = re.compile(r"\\delta(?![A-Za-z])")
+
+
+def _rewrite_delta(expr: str, made: Dict[str, Tuple[str, str]], where: str) -> str:
+    """Replace each \\delta_{a,b} by a variable of its own (\\mathrm{deltaab}_{a,b})."""
+    out: List[str] = []
+    i = 0
+    for m in DELTA_RE.finditer(expr):
+        k = m.end()
+        while k < len(expr) and expr[k] == " ":
+            k += 1
+        if k >= len(expr) or expr[k] != "_":
+            raise DocumentError(f"{where}: the Kronecker delta \\delta needs two indices, as in \\delta_{{p,k}}")
+        script, k2 = _skip_script(expr, k)
+        labs = _labels(script)
+        if len(labs) != 2 or not all(re.fullmatch(r"[A-Za-z]+", x) for x in labs):
+            raise DocumentError(f"{where}: the Kronecker delta \\delta needs two indices, as in \\delta_{{p,k}}")
+        a, b = labs
+        if a == b:
+            raise DocumentError(f"{where}: \\delta_{{{a},{b}}} has one index twice; write two indices")
+        name = f"delta{a}{b}"
+        if made.get(name, (a, b)) != (a, b):
+            raise DocumentError(f"{where}: two Kronecker deltas would share the name '{name}'")
+        made[name] = (a, b)
+        out.append(expr[i : m.start()])
+        out.append(f"\\mathrm{{{name}}}_{{{a},{b}}}")
+        i = k2
+    out.append(expr[i:])
+    return "".join(out)
+
+
+def _builtin_deltas(stmts: List[Stmt], source: str) -> Dict[str, Tuple[str, str]]:
+    """Give \\delta_{a,b} its meaning when the document does not define \\delta.
+
+    Each delta in an equation or update becomes a variable of its own, which the
+    program makes as an identity matrix (tex::program::eye) before its first use.
+    """
+    if any(s.target is not None and s.target.name == "delta" for s in stmts):
+        return {}
+    made: Dict[str, Tuple[str, str]] = {}
+    for s in stmts:
+        if s.kind not in ("equation", "update"):
+            continue
+        where = f"{source}:{s.line}"
+        s.body = _rewrite_delta(s.body, made, where)
+        s.rhs = _rewrite_delta(s.rhs, made, where)
+        s.uses = [v.name for v in scan_vars(s.rhs)]
+    return made
+
+
 def _structure(stmts: List[Stmt], start: int, end: int) -> list:
     """Nest statements: a loop's body is the deeper paragraphs that follow it
     (an indented algorithm), or, in a flat document, the statements up to the
@@ -462,6 +516,7 @@ def _independent(stmts: List[Stmt], source: str) -> Optional[Tuple[str, int]]:
 def emit_program(formulas, source: str) -> str:
     """Emit a C++ program that runs the document (see the module docstring)."""
     stmts = classify(formulas)
+    deltas = _builtin_deltas(stmts, source)
     split = _independent(stmts, source)
     stmts = [s for s in stmts if s.kind != "independent"]
     tree = _structure(stmts, 0, len(stmts))
@@ -515,10 +570,37 @@ def emit_program(formulas, source: str) -> str:
                 parts.append(f'bind<"{u}">({ref(u)})')
         return ", ".join(parts)
 
+    def delta_uses(node) -> List[Tuple[str, Stmt]]:
+        if node[0] == "loop":
+            return [d for n in node[2] for d in delta_uses(n)]
+        return [(u, node[1]) for u in node[1].uses if u in deltas]
+
+    def make_deltas(node, pad: str) -> List[str]:
+        """Make the Kronecker deltas the node uses that do not exist yet."""
+        code: List[str] = []
+        for u, s in delta_uses(node):
+            if u in defined:
+                continue
+            if u in labels:
+                raise DocumentError(f"{where(s)}: the name '{u}' of a Kronecker delta is taken")
+            a, b = deltas[u]
+            if split and split[0] in (a, b):
+                raise DocumentError(f"{where(s)}: \\delta_{{{a},{b}}} uses the independent index {split[0]}")
+            line = [f'#line {s.line} "{source}"']
+            if split:
+                pre.extend(line + [f'    auto {_cid(u)} = tp::eye<double, "{a}", "{b}">(ext_all, "{where(s)}");'])
+            else:
+                code.extend(line + [f'{pad}auto {_cid(u)} = tp::eye<double, "{a}", "{b}">(ext, "{where(s)}");'])
+            defined[u] = "plain"
+            labels[u] = [a, b]
+        return code
+
     def emit(nodes, level: int, fixed: Dict[str, str]) -> List[str]:
         pad = "    " * level
         code: List[str] = []
         for node in nodes:
+            if level == top:
+                code += make_deltas(node, pad)
             if node[0] == "loop":
                 s, body = node[1], node[2]
                 if s.letter in fixed:
