@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[a4paper,margin=22mm]{geometry}
+\date{}
+\begin{document}
+\title{Boozer coordinates of a heliotron by solving the magnetic differential equation}
+\maketitle
+\begin{abstract}
+The field lines of a heliotron give its Boozer coordinates: the spectrum of the field strength follows from averages along a line, and the angle itself from a magnetic differential equation. The document is compiled, the indices are checked, and the figure is drawn from its results.
+\end{abstract}
+\section{Data}
+The field lines $x_{t,n,l}\leftarrow\text{x.csv}$ at the toroidal angles $\varphi_{t}\leftarrow\text{phi.csv}$, on nine surfaces $n$, with $\chi_{t,n}\leftarrow\text{chi.csv}$, its rate $D_{t,n}\leftarrow\text{chidot.csv}$, the squared field $b_{t,n}\leftarrow\text{bsq.csv}$ and the winding rate $v_{t,n}\leftarrow\text{winddot.csv}$. The modes are $m_{c}\leftarrow\text{m.csv}$, $n_{c}\leftarrow\text{n.csv}$ with $\mathrm{fa}_{c}\leftarrow\text{factor.csv}$; $\mathrm{zo}_{c}\leftarrow\text{zero.csv}$ marks the mean. $\lambda_{l}\leftarrow\text{lam.csv}$, $\zeta_{l}\leftarrow\text{ez.csv}$ pick components. In a vacuum field the potential of one toroidal turn is set by the coils alone: twelve currents pass through the hole of the torus, so $G\leftarrow-24$.
+\section{Averages along the line}
+A smooth window makes the averages converge fast; $\tau_{t}\leftarrow\text{tau.csv}$ runs from 0 to 1:
+\[w_{t}=\exp\left(-\frac{1}{\tau_{t}\left(1-\tau_{t}\right)}\right)\]
+\[\iota_{n}=\frac{\sum_{t}w_{t}v_{t,n}}{\sum_{t}w_{t}}\]
+\section{Boozer angles}
+\[\phi_{t,n}=\frac{\chi_{t,n}}{G}\]
+\[y_{t,n}=\frac{w_{t}D_{t,n}}{G}\]
+\[N_{n}=\sum_{t}y_{t,n}\]
+\[\omega_{n,c}=m_{c}\iota_{n}-n_{c}\]
+\[C_{t,n,c}=\cos\left(\omega_{n,c}\phi_{t,n}\right)\]
+\[S_{t,n,c}=\sin\left(\omega_{n,c}\phi_{t,n}\right)\]
+\section{Spectrum of the field strength and the surface}
+\[B_{t,n}=\sqrt{b_{t,n}}\]
+\[\mathrm{Bc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}B_{t,n}C_{t,n,c}\]
+\[\mathrm{Br}_{t,n}=\sum_{c}\mathrm{Bc}_{n,c}C_{t,n,c}\]
+\[\mathrm{Eb}_{n}=\max_{t}\left(\operatorname{abs}\left(\frac{\mathrm{Br}_{t,n}}{B_{t,n}}-1\right)\right)\]
+\[R_{t,n}=\sqrt{\sum_{l}\lambda_{l}x_{t,n,l}x_{t,n,l}}\]
+\[Z_{t,n}=\sum_{l}\zeta_{l}x_{t,n,l}\]
+\[\mathrm{Rc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}R_{t,n}C_{t,n,c}\]
+\[\mathrm{Zs}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}Z_{t,n}S_{t,n,c}\]
+\[\mathrm{Er}_{n}=\max_{t}\left(\operatorname{abs}\left(R_{t,n}-\sum_{c}\mathrm{Rc}_{n,c}C_{t,n,c}\right)\right)\]
+\[\mathrm{Ez}_{n}=\max_{t}\left(\operatorname{abs}\left(Z_{t,n}-\sum_{c}\mathrm{Zs}_{n,c}S_{t,n,c}\right)\right)\]
+\section{Magnetic differential equation}
+The toroidal angle is the Boozer angle plus a periodic function $\nu$, which solves a magnetic differential equation with the source
+\[h_{t,n}=\frac{G}{D_{t,n}}-1\]
+\[\mathrm{hc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}h_{t,n}C_{t,n,c}\]
+Its solution divides each mode by its frequency along the line:
+\[\nu_{n,c}=\frac{\left(1-\mathrm{zo}_{c}\right)\mathrm{hc}_{n,c}}{\omega_{n,c}+\mathrm{zo}_{c}}\]
+\[\mathrm{Nr}_{t,n}=\sum_{c}\nu_{n,c}S_{t,n,c}\]
+The same function follows directly from the field line; the two must agree:
+\[\mathrm{Nd}_{t,n}=\varphi_{t}-\phi_{t,n}\]
+\[\mathrm{Em}_{n}=\max_{t}\left(\operatorname{abs}\left(\mathrm{Nr}_{t,n}-\mathrm{Nd}_{t,n}\right)\right)\]
+\[\mathrm{Sn}_{n}=\max_{t}\left(\operatorname{abs}\left(\mathrm{Nd}_{t,n}\right)\right)\]
+The solvability condition is that the source has no mean:
+\[\mathrm{Sv}_{n}=\sum_{c}\mathrm{zo}_{c}\mathrm{hc}_{n,c}\]
+\section{Parallel current}
+The parallel current that keeps the pressure-driven current free of divergence solves the same equation with the source from the variation of $B^{-2}$:
+\[\mathrm{qc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}\frac{y_{t,n}C_{t,n,c}}{b_{t,n}}\]
+\[\Lambda_{n,c}=\frac{\left(1-\mathrm{zo}_{c}\right)m_{c}\mathrm{qc}_{n,c}}{\omega_{n,c}+\mathrm{zo}_{c}}\]
+A source $\cos(5\theta-2\phi)$ is resonant where the rotational transform is two fifths:
+\[f_{n}=\frac{1}{5\iota_{n}-2}\]
+\section{Result}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\linewidth]{boozer.png}
+\caption{Field strength on one surface with straight field lines, its spectrum, and the response to a resonant source.}
+\end{figure}
+\end{document}

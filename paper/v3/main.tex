@@ -1,0 +1,1109 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[letterpaper,top=0.75in,bottom=0.8in,left=0.7in,right=0.7in,columnsep=0.24in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,multirow,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{url}
+
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{5pt}
+\setlength{\intextsep}{5pt}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  commentstyle=\color{gray!70!black}\itshape,keywordstyle=\color{blue!50!black}\bfseries,
+  stringstyle=\color{red!55!black},showstringspaces=false,breaklines=true,
+  frame=single,framerule=0pt,backgroundcolor=\color{gray!7},xleftmargin=0.6em,xrightmargin=0.3em,
+  aboveskip=4pt,belowskip=4pt}
+\lstdefinelanguage{cppx}[]{C++}{morekeywords={requires,concept,consteval,constexpr,auto,using,namespace}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ax}[1]{\mathsf{#1}}
+\newcommand{\free}{\mathrm{FV}}
+
+\title{The Equation Is the Type:\\
+Compile-Time Checking of Named-Tensor Equations Written in \LaTeX{},\\
+from One Equation to Papers That Run}
+\author{Yu Sato\\ Trait LLC\\ \texttt{sayu819@gmail.com}}
+\date{Preprint, version 3 --- December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Index and shape errors are the most frequent class of faults in deep-learning
+programs, and they are often \emph{silent}: a transposed or mis-summed operand
+still type-checks, runs, and returns a wrong tensor of plausible shape. We
+make the equation that a paper prints the type of the code that implements
+it. In our C++20 library, \code{R"(l\_\{b\} = \textbackslash sum\_\{c\} x\_\{b,c\})"\_tex}
+is a \LaTeX{} equation in named-tensor notation that the C++ compiler parses
+and index-checks: free indices of the right-hand side must equal the
+left-hand side, every summed or maximised index must occur in its body, and
+each variable's subscript must equal the axis labels declared in the C++ type
+of the tensor bound to it; the result type is inferred from the left-hand
+side. In a mutation analysis of 17 equations from the literature (564
+mutants, five tools), positional \code{einsum} (NumPy, einops) returned a
+silently wrong result for 40\% of the mutants when axis extents coincide;
+our compiler check rejected every mutant that violates the notation's index
+rules and let no silently wrong result through, at about 7\,ms of compile
+time per equation. Version~3 takes the check from single equations to whole
+documents. A paper written in the LyX editor---data files, initial values,
+iterations written as indented lists, and its equations---is turned into a
+program in which every equation is a checked literal; renaming an axis by
+writing a variable under other indices and a built-in Kronecker delta make
+traces, Gram matrices and transposed products expressible, and an index
+declared independent runs in threads with bit-identical output. Eight such
+papers, from softmax regression to Kerr geodesics, the Ricci tensor and
+two- and three-dimensional plasma equilibria, contain 279 equations, up to
+six indices on one symbol and iterations nested two deep; each is checked
+against an independent computation, an exact solution or an exactly
+conserved quantity. The case studies also show what the type does not catch:
+a wrongly nested iteration passed the index check three times and was found
+only by a conserved quantity.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Shape and index faults are a leading fault category in deep-learning code.
+The taxonomy of Humbatova et al.\ lists \emph{wrong tensor shape} as a
+recurring class in 1{,}059 real artefacts~\cite{humbatova2020taxonomy};
+Wu et al.\ collect 146 programs with crashing shape faults~\cite{wu2021shapefaults};
+and shape mismatch is one of the recorded failure classes of LLM-generated
+deep-learning code~\cite{daghighfarsoodeh2025deepbench}. The crashing faults
+are the lucky ones. When the extents of two axes coincide---batch and heads,
+query and key length, square weight matrices---a transposed operand or a sum
+over the wrong axis produces a tensor of the right shape and the wrong
+meaning.
+
+The equations that define these computations are written down precisely,
+in papers, in named or index notation~\cite{chiang2023named}. What is
+checked is not the equation but its re-encoding: an \code{einsum} string
+whose letters are bound to operands by position, a chain of \code{transpose}
+and \code{sum(dim=...)} calls, or a loop nest. The re-encoding is where the
+errors enter, and no tool checks that it still agrees with the equation or
+with the axes of the data.
+
+\paragraph{The idea.}
+We make the equation the program and the program's axis structure its type.
+A \LaTeX{} equation in named-tensor notation is a C++20 literal;
+a \code{constexpr} parser runs inside the compiler; the index structure of
+the equation is checked, bound by name to tensors whose axis labels are part
+of their C++ type, and turned into the result type:
+\begin{lstlisting}[language=cppx]
+TypedTensor<double,"batch","classes"> x = ...;
+TypedTensor<double,"batch"> loss =
+  R"(l_{batch} = -\sum_{\mathsf{classes}} y_{batch,classes} \log{p_{batch,classes}})"_tex(
+     bind<"y">(y), bind<"p">(x));
+\end{lstlisting}
+If the equation sums over an axis that its body does not contain, leaves a
+free index that the left-hand side does not declare, or refers to a tensor
+whose declared axes differ from its subscript, the program does not compile,
+and the diagnostic names the offending index (\Cref{app:diagnostics}). The
+string is valid \LaTeX{}: it typesets as the equation in the paper.
+
+Version~2 of this preprint stopped there. Version~3 asks whether the idea
+scales from one equation to a paper: can a scientist write the whole method
+section---data, iterations, updates---in a math editor and run it, with every
+equation checked, and is the notation rich enough for real computations
+outside deep learning? We answer with eight papers that run
+(\Cref{sec:cases}).
+
+\paragraph{Where this sits.}
+None of the ingredients is new on its own, and we do not claim otherwise
+(\Cref{sec:lineage}). Index consistency of Einstein notation has been
+checked at C++ compile time since FTensor (2003)~\cite{landry2003ftensor} and
+at Julia macro-expansion time by TensorOperations.jl~\cite{tensoroperations}.
+Named axes checked at compile time appeared in Nexus for
+Scala~\cite{chen2017nexus}; named axes checked at run or trace time are the
+design of xarray~\cite{hoyer2017xarray}, Haliax~\cite{haliax} and
+Penzai~\cite{penzai}. Static and gradual shape checking is an active
+programming-languages topic~\cite{lagouvardos2020pythia,hattori2023gradual,migeed2024gradual,suwa2026staged}.
+What is new is the conjunction: (i) the published equation itself, not an
+operator-overloaded or macro imitation of it, is the checked artefact;
+(ii) its semantics is named-tensor notation with \emph{explicit}
+summation~\cite{chiang2023named}, so an accidentally repeated index is an
+error rather than a silent contraction; and (iii) the equation is checked
+against the declared axes of the host-language tensors it is applied to.
+Einstein-notation libraries cannot do (iii), because their indices are
+placeholders local to one expression; named-axis libraries do not need
+subscripts at all and therefore cannot check (i).
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item A typing discipline for named-tensor equations written in a \LaTeX{}
+      subset, with seven checks covering the summation and reduction sets,
+      the left-hand side, subscripts, variable consistency and binding
+      (\Cref{sec:lang}).
+\item An implementation as a C++20 literal-operator template whose analyzer
+      is a single \code{constexpr} function used at compile time and at run
+      time; diagnostics carry the offending names as template arguments
+      (\Cref{sec:impl}).
+\item \emph{New in version 3:} documents as programs---a paper written in
+      LyX runs as written, with conditions, nested iterations, records,
+      renaming by indices, a built-in Kronecker delta, operation rules and
+      independent indices run in threads (\Cref{sec:docs}).
+\item A mutation analysis over 17 equations from the literature against
+      NumPy, einops, xarray and Haliax, a scripted coverage study, and
+      measurements of compile-time and run-time cost (\Cref{sec:eval}).
+\item \emph{New in version 3:} eight case-study papers in machine learning,
+      general relativity and plasma physics, 279 equations in all, each
+      verified against an independent reference, with documents, data and
+      checks published (\Cref{sec:cases}).
+\end{enumerate}
+
+\paragraph{Relation to earlier versions.}
+Version~1~\cite{sato2026v1} described the same library under a different
+thesis and reported results that did not measure the library;
+\Cref{app:erratum} lists every retracted claim. Version~2 (Zenodo,
+30 November 2026) is extended, not retracted: its coverage table and its
+list of limitations are out of date, and \Cref{app:v2} lists exactly what
+changed.
+
+% =====================================================================
+\section{Lineage and Position}
+\label{sec:lineage}
+
+\Cref{tab:lineage} places the closest systems on the axes that matter
+here. We discuss each lineage, its frontier, and the precise difference.
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}>{\raggedright}p{0.25\textwidth} l >{\raggedright}p{0.13\textwidth} >{\raggedright}p{0.11\textwidth} >{\centering}p{0.08\textwidth} >{\centering}p{0.12\textwidth} >{\centering\arraybackslash}p{0.12\textwidth}@{}}
+\toprule
+\textbf{System} & \textbf{Host} & \textbf{Axes by} & \textbf{Checked when} &
+\textbf{Explicit $\sum$} & \textbf{Subscripts vs.\ declared axes} & \textbf{Source is paper notation} \\
+\midrule
+FTensor~\cite{landry2003ftensor}, ttl26~\cite{ttl26}, Fastor~\cite{fastor} & C++ & position, per-expression index & compile & no (Einstein) & no & no (operator overloading) \\
+TensorOperations.jl~\cite{tensoroperations}, Tullio~\cite{tullio} & Julia & position, per-expression index & macro expansion & no (Einstein) & no & close (macro syntax) \\
+Tensor Comprehensions~\cite{vasilache2018tc}, TACO~\cite{kjolstad2017taco} & DSL & position & DSL compile & no (implicit) & no & no \\
+Albert~\cite{bernardy2025dstl} & Haskell & index notation & type check & --- & no & close (EDSL) \\
+\code{np.einsum}, einops~\cite{rogozhnikov2022einops}, einx~\cite{fervers2026einx} & Python & position (names local to string) & run & no & no & no \\
+Nexus~\cite{chen2017nexus} & Scala & name (type level) & compile & n/a (method calls) & n/a (no subscripts) & no \\
+xarray~\cite{hoyer2017xarray}, Haliax~\cite{haliax}, Penzai~\cite{penzai} & Python & name (value) & run / JAX trace & n/a (method calls) & n/a (no subscripts) & no \\
+Dex~\cite{paszke2021dex}, Futhark~\cite{henriksen2021size}, Remora~\cite{slepak2014remora} & own language & index sets / sizes / ranks & compile & --- & --- & no \\
+Pythia~\cite{lagouvardos2020pythia}, PyTea~\cite{jhoo2022pytea}, GraTen~\cite{hattori2023gradual}, staged~\cite{suwa2026staged} & analysis / calculus & position (shapes) & static / staged & --- & --- & no \\
+\midrule
+\textbf{This work} & C++20 & name (type level) & compile, or run (same analyzer) & \textbf{yes} & \textbf{yes} & \textbf{yes (\LaTeX)} \\
+\bottomrule
+\end{tabular}}
+\caption{Closest systems. ``Subscripts vs.\ declared axes'': whether the
+indices written in the expression are checked against axis labels that the
+operand carries independently of the expression.}
+\label{tab:lineage}
+\end{table*}
+
+\paragraph{Einstein notation embedded in a host language.}
+FTensor~\cite{landry2003ftensor} introduced \code{Index<'i',3>} objects so
+that a C++ compiler checks index use in expressions such as
+\code{y(i) = A(i,j)*x(j)}; ttl26~\cite{ttl26} modernises this with
+string-literal indices, and Fastor~\cite{fastor} adds compile-time
+\code{einsum}. In Julia, the \code{@tensor} macro of
+TensorOperations.jl~\cite{tensoroperations} analyses index expressions at
+macro-expansion time---since v5.7.0 rejecting expressions that violate the
+Einstein summation rules---and Tullio~\cite{tullio} infers index ranges.
+Tensor Comprehensions~\cite{vasilache2018tc} and TACO~\cite{kjolstad2017taco}
+compile index notation to kernels, and Albert~\cite{bernardy2025dstl}
+embeds index notation in Haskell. This lineage is the frontier of
+\emph{when} index consistency is checked, and our check of the summation
+set and the left-hand side is in the same spirit. Two differences remain.
+First, these systems use the Einstein convention: a repeated index is
+summed implicitly, so writing $a_{ij}b_{jk}$ for an intended Hadamard
+product, or repeating an index by mistake, is a valid contraction.
+Second, the indices are placeholders that exist for one expression; the
+operand \code{A} does not carry the information that its first axis is
+$\ax{i}$, so binding \code{A} where \code{B} was meant cannot be detected.
+
+\paragraph{Named axes.}
+Rush argued that positional axes are the root of these errors~\cite{rush2019harmful};
+Chiang, Rush and Barak give named-tensor notation, with explicit
+summation, for papers~\cite{chiang2023named}, and a 2026 proposal adds
+sorts to axes~\cite{sepulveda2026typed}. Libraries follow two routes.
+Nexus~\cite{chen2017nexus} encodes axis labels as Scala singleton types and
+rejects incompatible operations at compile time---the earliest
+compile-time named axes we know of. xarray~\cite{hoyer2017xarray},
+PyTorch named tensors~\cite{pytorch-named-tensors}, Haliax~\cite{haliax} and
+Penzai~\cite{penzai} attach names to values and check at run time or,
+under \code{jax.jit}, at trace time. Annotations such as
+torchtyping~\cite{torchtyping} and jaxtyping~\cite{jaxtyping} check named
+dimensions at run time. einops~\cite{rogozhnikov2022einops} and
+einx~\cite{fervers2026einx} use multi-letter names inside their pattern
+strings, but the names are bound to operands by position; our mutation
+results for einops are identical to NumPy's (\Cref{sec:eval}). In named-axis
+libraries the user never writes an operand's subscript, which removes a
+class of errors by construction---and also means that the equation of the
+paper does not appear in the code to be checked.
+
+\paragraph{Shape types and static shape analyses.}
+Array languages with static shape information include
+Remora~\cite{slepak2014remora}, Futhark's size types~\cite{henriksen2021size}
+and Dex's typed index sets~\cite{paszke2021dex}; Hasktorch encodes shapes in
+Haskell types~\cite{hasktorch-typed}, and PEP~646 enables shape-generic
+annotations in Python~\cite{pep646}. For existing Python code,
+Pythia~\cite{lagouvardos2020pythia} and PyTea~\cite{jhoo2022pytea} analyse
+shapes statically and ShapeFlow~\cite{verma2020shapeflow} dynamically.
+Gradual approaches mix static and dynamic checking:
+GraTen~\cite{hattori2023gradual} with refinement types,
+Migeed et al.~\cite{migeed2024gradual} for PyTorch programs, and, at the
+current frontier, Suwa and Igarashi's staged shape-dependent
+types~\cite{suwa2026staged}, which evaluate shape conditions as compile-time
+assertions once concrete shapes are known. These systems reason about
+\emph{extents} at \emph{positions}; we reason about \emph{names} and leave
+extents to run time. The approaches are complementary: an extent-aware
+analysis does not detect a transposition between equal extents, and our
+check does not detect a size mismatch between two axes of the same name.
+Our run-time path is gradual in the narrow sense that the same analyzer
+runs at both binding times (\Cref{sec:impl-gradual}).
+
+\paragraph{Notation as code; C++ precedents.}
+latexify~\cite{latexify} renders Python code as \LaTeX{}, the opposite
+direction. The closest C++ precedent for labels checked by the compiler is
+the units library proposed for standardisation~\cite{p3045}; our labels are
+string non-type template parameters, enabled by C++20 class-type
+NTTPs~\cite{p0732} and proposed for standardisation as
+\code{std::basic\_fixed\_string}~\cite{p3094}.
+
+\section{Language}
+\label{sec:lang}
+
+\paragraph{Syntax.}
+An equation is \code{$v$\_\{$I$\} = $e$}. Expressions $e$ are built from
+indexed variables $v_{I}$, numerals, $+$, $-$, products (juxtaposition,
+\code{\textbackslash cdot}, \code{*}, \code{\textbackslash times}),
+\code{/} and \code{\textbackslash frac}, unary minus, the elementwise
+functions \code{\textbackslash exp}, \code{\textbackslash log},
+\code{\textbackslash sqrt}, \code{\textbackslash tanh},
+\code{\textbackslash sin}, \code{\textbackslash cos},
+\code{\textbackslash arccos}, and three binders: summation
+\code{\textbackslash sum\_\{$K$\}} and the reductions
+\code{\textbackslash max\_\{$K$\}} and \code{\textbackslash min\_\{$K$\}},
+each extending over the rest of the product (the conventional reading).
+An Iverson bracket~\cite{knuth1992notation} \code{[$e_1$ < $e_2$]} (also
+$\le$, $>$, $\ge$, with or without \code{\textbackslash left}) is $1$ where
+the comparison holds and $0$ elsewhere; it expresses masks, ReLU and the
+indicator of a maximum without a new operator. A rule application
+\code{\textbackslash operatorname\{$f$\}\textbackslash left($e_1$, \ldots\textbackslash right)}
+calls an entry of a fixed rule table (\Cref{sec:impl}). A subscript is
+\code{\_i}, \code{\_\{ij\}} (one index per character, as in mathematics),
+\code{\_\{batch,head\}} (comma-separated names), or a wrapped name
+\code{\_\{\textbackslash mathsf\{dim\}\}}. Variables are single letters or
+macros such as \code{\textbackslash alpha}. Operators whose semantics is not
+supported (\code{\textbackslash arg}, \code{\textbackslash lim},
+\code{\textbackslash prod}, \ldots) are syntax errors rather than being read
+as variables.
+
+\paragraph{Semantics.}
+We follow named-tensor notation~\cite{chiang2023named}. Index names are
+axis names. Elementwise operators, comparisons and elementwise rules
+broadcast over the union of their operands' names, matched by name;
+$\sum_K e$, $\max_K e$ and $\min_K e$ remove the names $K$; the
+result's axes are ordered as written on the left-hand side. There is no
+implicit summation: $c_{ik} = a_{ij}b_{jk}$ is an elementwise product with
+free names $\{i,j,k\}$, and it is rejected because $j$ is not on the
+left-hand side.
+
+\paragraph{Checks.}
+Let $\free(e)$ be the free names: $\free(v_I) = I$,
+$\free(e_1 \odot e_2) = \free(e_1) \cup \free(e_2)$ for every elementwise
+$\odot$ (comparisons included), $\free(f(e)) = \free(e)$,
+$\free(\mathcal{R}_K e) = \free(e) \setminus K$ for
+$\mathcal{R} \in \{\sum, \max, \min\}$, and for the one non-elementwise rule
+$\free(\mathrm{solve}(A, b)) = (\free(A) \cup \free(b)) \setminus (\free(A) \cap \free(b))$:
+the index the two share is the row of the system and is contracted. An equation $v_I = e$, bound to tensors
+$t_x$ with declared label sets $L(t_x)$, is accepted iff
+\begin{description}\setlength{\itemsep}{0pt}
+\item[C1] it parses;
+\item[C2] $K \subseteq \free(e)$ for every $\mathcal{R}_K e$;
+\item[C3] $\free(e) = I$ (as sets; violations report \emph{missing} and \emph{extra});
+\item[C4] no subscript repeats a name;
+\item[C5] every variable is bound exactly once, and every bound name occurs;
+\item[C6] each variable $x_J$ satisfies $J = L(t_x)$ as sets;
+\item[C7] each variable is used with one subscript set, and $v$ does not occur in $e$.
+\end{description}
+The result has type \code{TypedTensor<T, $I_1$, \ldots, $I_n$>}. C6 compares
+sets, so storage order is irrelevant: binding is by name. C1--C4 and C7 are
+properties of the equation; C5 and C6 relate it to its arguments. C4 and C7
+are deliberately kept in version~3: a trace and a Gram matrix are written
+with a Kronecker delta and with a renamed operand
+(\Cref{sec:docs}), not by relaxing the checks.
+
+% =====================================================================
+\section{Implementation}
+\label{sec:impl}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize\sffamily,
+  box/.style={draw, rounded corners=2pt, align=center, fill=gray!6, text width=34mm, minimum height=7mm},
+  key/.style={draw, rounded corners=2pt, align=center, fill=orange!12, text width=72mm, minimum height=6mm, font=\scriptsize\sffamily\bfseries}]
+\node[box] (lit) at (-19mm,0) {\code{R"(\ldots)"\_tex}\\ literal-operator template};
+\node[box] (str) at (19mm,0) {run-time string\\ \code{evaluate\_dynamic}};
+\node[key] (an) at (0,-13mm) {\code{constexpr analyze()}: parse; C1--C4, C7};
+\node[box] (ct) at (-19mm,-27mm) {compile time: C5, C6 vs.\ \code{TypedTensor} labels; result type from LHS};
+\node[box] (rt) at (19mm,-27mm) {run time: C5, C6 vs.\ \code{DynamicTensor} labels; throws on error};
+\node[key, fill=gray!6, font=\scriptsize\sffamily] (ev) at (0,-41mm) {evaluation by axis name (shared engine)};
+\draw[-{Latex[length=1.5mm]}] (lit) -- (lit |- an.north);
+\draw[-{Latex[length=1.5mm]}] (str) -- (str |- an.north);
+\draw[-{Latex[length=1.5mm]}] (ct |- an.south) -- (ct);
+\draw[-{Latex[length=1.5mm]}] (rt |- an.south) -- (rt);
+\draw[-{Latex[length=1.5mm]}] (ct) -- (ct |- ev.north);
+\draw[-{Latex[length=1.5mm]}] (rt) -- (rt |- ev.north);
+\end{tikzpicture}
+\caption{One analyzer, two binding times.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Literal and analyzer.}
+The suffix \code{\_tex} is a literal-operator template
+\code{template <FixedString S> consteval auto operator""\_tex()}, so the
+source text is a template argument. \code{analyze(std::string\_view)} is a
+\code{constexpr} recursive-descent parser that builds a fixed-capacity
+arena AST (no heap, so it can be evaluated by the compiler) and computes
+$\free$ bottom-up while performing C2--C4 and C7. Its result, an
+\code{Equation} value with an error code, the offending name and the
+missing/extra sets, is a \code{static constexpr} variable template keyed on
+the source string; no template is keyed on the (large) \code{Equation}
+value itself, which matters for compile time (\Cref{sec:eval-cost}).
+
+\paragraph{Diagnostics.}
+A C++20 \code{static\_assert} message must be a string literal, so it cannot
+mention the offending index. Each error therefore instantiates a class
+template whose template arguments are \code{FixedString}s holding the
+offending names, e.g.\
+\code{error::lhs\_rhs\_index\_mismatch<"-", "j">} for a forgotten
+$\sum_j$; GCC and Clang print the arguments in the instantiation note
+(\Cref{app:diagnostics}).
+
+\paragraph{Rules.}
+Operation rules live in one table, \code{kRules}: a name, an arity and an
+index signature (elementwise, or \code{solve}, which contracts the index its
+two arguments share). The parser resolves \code{\textbackslash operatorname\{$f$\}}
+against the table at compile time, so an unknown rule is a syntax error and
+a rule is checked with the same free-index computation as any operator; the
+evaluator dispatches on the rule's index.
+
+\paragraph{Binding and result type.}
+\code{bind<"x">(t)} pairs a name with a tensor. The call operator of the
+literal's type checks C5 and C6 against the \code{TypedTensor<T, L...>}
+label packs at compile time, constructs the result type
+\code{TypedTensor<T, $I$...>} from the left-hand side, and returns it.
+Assigning the result to a variable with other labels fails with a
+diagnostic that prints both label packs.
+
+\paragraph{Evaluation.}
+After the checks, operands are converted to named run-time arrays and the
+AST is evaluated by name: elementwise operators broadcast over the union of
+names, $\sum$ over a product is fused into a single loop nest, and the
+result is permuted into left-hand-side order and promoted with
+\code{TypedTensor::from\_dynamic}, which checks the label set and permutes
+by name. The evaluator is a template on the element type only, so it is
+instantiated once per element type rather than once per equation. It uses
+loops; contractions and elementwise operations above $2^{20}$ iterations run
+on OpenMP threads when compiled with \code{-fopenmp}. It does not yet
+dispatch to the library's Eigen or WebGPU kernel back ends.
+
+\paragraph{The run-time path.}
+\label{sec:impl-gradual}
+\code{evaluate\_dynamic(src, env)} calls the same \code{analyze} on a
+run-time string, checks C5 and C6 against \code{DynamicTensor} labels and
+throws \code{std::invalid\_argument} with the same wording. This serves
+tensors whose labels are known only at run time (for example, loaded from
+disk). In the mutation analysis the two paths agree on all 564 mutants
+(\Cref{sec:eval-mut}).
+
+\paragraph{Authoring in a math editor.}
+Because the literal is plain \LaTeX{}, equations can be written in a
+WYSIWYG editor. The repository's LyX exporter extracts every formula inset
+of a \code{.lyx} document; with \code{--checked} it emits one
+\code{constexpr} \code{\_tex} literal per equation, preceded by a
+\code{\#line} directive, so that compiling the exported file index-checks
+the document and a diagnostic points to the formula's line in the
+\code{.lyx} file (e.g.\ \code{notes.lyx:92} for a mis-summed equation).
+Checks C5 and C6 apply where code binds an exported equation to tensors;
+with \code{--program} the exporter writes that code itself
+(\Cref{sec:docs}).
+
+\paragraph{Limits.}
+Capacities are fixed (48 AST nodes, 8 names per set, 15 characters per
+name, 16 variables); exceeding them is a diagnosed error. Numerals are stored as
+integers scaled by $10^{6}$, so that the AST stays a structural constant;
+a literal keeps six decimals. Extents are run
+time values: a mismatch between two axes of the same name raises at run
+time. The tested compiler is GCC 12.3 with \code{-std=c++20}.
+
+\section{Documents as Programs}
+\label{sec:docs}
+
+A single checked equation is useful inside hand-written C++. A paper's method
+section, however, is more than its equations: it reads data, sets initial
+values, iterates, and reports. Version~3 makes such a section executable
+without leaving the notation. The exporter
+\code{lyx\_to\_tex.py --program} reads a LyX document and emits one C++
+program; each display equation becomes a \code{\_tex} literal, preceded by a
+\code{\#line} directive, so an index error stops the compile at the
+formula's line in the \code{.lyx} file. Everything else in the document is
+prose and is ignored.
+
+\paragraph{Conditions and statements.}
+Inline formulas of four shapes are read as conditions:
+$X_{n,f} \leftarrow \text{\code{iris\_X.csv}}$ reads a tensor whose
+subscript names its axes; $W_{f,c} \leftarrow 0$ or $\eta \leftarrow 0.1$
+sets an initial value, each axis taking its extent from the data file that
+first used the label; $t = 1, \ldots, 500$ iterates; and
+$x_{n,l} \rightarrow \text{\code{orbit.csv}}$ appends a tensor to a file
+each time the statement runs. A display equation $z = \ldots$ defines a
+tensor, and $W \leftarrow W - \eta G$ updates one; both right-hand sides are
+checked literals. Extents are recorded per label at run time: a label used
+with two extents stops the run with the line of the condition.
+
+\paragraph{Iterations by indentation.}
+An algorithm in a paper marks the body of a loop by indentation, and so does
+the document: an iteration in a list item owns the deeper paragraphs below
+it, and iterations nest. Inside $s = 1, \ldots, 12$ the index $s$ is a
+fixed number, not an axis: $a_{s,m}$ is row $s$ of a Butcher tableau and
+$K_{n,s,l} \leftarrow \ldots$ writes stage $s$. An explicit Runge--Kutta
+method~\cite{hairer1993ode} is therefore written exactly as printed:
+\begin{lstlisting}
+t = 1, ..., 14400
+   s = 1, ..., 12
+      Y_{n,l} = x_{n,l} + h \sum_{m} a_{s,m} K_{n,m,l}
+      ... (the field B_{n,l} at Y and the step rho_n / G_n, 8 equations)
+      K_{n,s,l} <- \frac{\rho_{n} B_{n,l}}{G_{n}}
+   x_{n,l} <- x_{n,l} + h \sum_{m} b_{m} K_{n,m,l}
+   x_{n,l} -> orbit.csv
+\end{lstlisting}
+
+\paragraph{Renaming by indices.}
+Named-tensor notation needs a renaming operator wherever one tensor meets
+itself along the same axis: a Gram matrix $\sum_f x_{i,f}x_{j,f}$, or a
+grid $R_r$ used as a function of a second grid point $p$. Version~2
+rejected such equations (C7) and listed renaming as a
+limitation. In a document, a variable written under other indices than it
+was declared with now denotes the same values along renamed axes, matched
+by position: after $R_r \leftarrow \ldots$, $R_p$ is the grid along $p$;
+after $M_{e,c} = \ldots$, $M_{e,d}$ is $M$ with its second axis called $d$.
+The generator inserts the rename (\code{tex::program::relabel}) before the
+statement, so the equation that reaches the compiler sees two variables and
+C7 still holds. Writing the declared indices in another order ($M_{c,e}$)
+names the same axes, as everywhere in the notation; it is not a transpose.
+A use with a different number of indices is an error at its line.
+
+\paragraph{The Kronecker delta.}
+A rename cannot make two axes of one tensor equal, so a trace still needs a
+delta: $\mathrm{Tr}_n = \sum_{p,k} \delta_{p,k} R_{n,k,p}$. When a document
+does not define $\delta$, each $\delta_{a,b}$ is the identity on $a$ and
+$b$, built before the first statement that uses it
+(\code{tex::program::eye}); the two labels share one extent, taken from
+whichever is known. Using $\delta$ with one index, the same index twice, or
+two labels of unknown extent is an error at the line. A transposed product
+is a delta on each side:
+$\sum_{k,p,q,l} \delta_{k,l}\delta_{p,q} M_{n,k,p} M_{n,q,l}$ is
+$\mathrm{tr}(M^2)$ in the Ricci paper. Before renaming and the built-in delta,
+the eight papers of \Cref{sec:cases} read identity matrices from files 43
+times; they now read none, and the same computations take 279 equations
+instead of 298. The results are identical to the six printed digits, except
+for rays that fall into the black hole of the geodesic paper, which agree to
+$1.6\times10^{-13}$ until they reach the singularity.
+
+\paragraph{Operation rules.}
+Some operations are neither elementwise arithmetic nor reductions. A rule is
+a name, an index signature and an implementation, kept in one table
+(\code{kRules}): \code{abs}, \code{sign}, \code{floor}, \code{ceil},
+\code{erf}, \code{pow}, \code{atan2}, \code{hypot}, elementwise
+\code{max} and \code{min}, the complete elliptic integrals \code{K} and
+\code{E}, and \code{solve}, the solution $x_d$ of
+$\sum_d A_{c,d}x_d = b_c$. The signature is checked by the compiler like any
+other operator; for \code{solve} the orientation of the system is fixed by
+which index $A$ and $b$ share, so a transposed system matrix is an index
+error, not a wrong answer. The equilibrium paper exists in two versions:
+one computes the elliptic integrals by the arithmetic--geometric mean and the
+coil currents by a Newton--Schulz iteration~\cite{higham2008functions}
+(47 equations); the other calls \code{K}, \code{E} and \code{solve}
+(31 equations).
+
+\paragraph{Independent indices.}
+Many computations are independent along one axis---separate field lines or
+rays. A document declares it with $\forall n$. The generator then checks
+that no step combines different $n$: a statement whose result lacks $n$
+while an operand has it (a sum over $n$, a scalar taken from a row) is
+rejected. The steps run once per part of $n$, each part in its own thread,
+and the parts' results and records are joined in order. Each part does the
+arithmetic of the serial run on its rows, so the output is identical bit for
+bit; a field-line paper of 160 lines and 960 steps ran in 10\,s on 20
+threads instead of 103\,s.
+
+\paragraph{What is checked where.}
+Every equation and every right-hand side of an update is checked by the
+compiler (C1--C7). The generator checks what is a property of the document:
+the number of indices of a renamed variable, the uses of $\delta$, the
+independence of a $\forall$ index. Extents and file contents are checked at
+run time, with the line of the condition. What nothing checks is the
+\emph{structure} of the algorithm---which statements belong to which
+iteration; \Cref{sec:cases} shows the consequence.
+
+% =====================================================================
+% =====================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+We ask: \textbf{RQ1} how many index errors in published equations each
+approach rejects, and when; \textbf{RQ2} which common equations the
+notation can express; \textbf{RQ3} what the check costs at compile time and
+at run time. Whether the notation carries whole computations is the subject
+of the case studies (\Cref{sec:cases}). All numbers come from scripts in the
+repository (\code{bench/eq\_mutation}, \code{bench/ct\_tex}) on an Intel
+Core i9-12900KF, Ubuntu 22.04, GCC 12.3, Python 3.11.11, NumPy 2.4.6,
+einops 0.8.2, xarray 2026.9.0, JAX 0.4.30 and Haliax 1.3. RQ1 and RQ3 were
+re-run with the code of version~3, whose analyzer gained reductions,
+brackets and rules; the 564 mutation verdicts of every tool are unchanged.
+
+\subsection{RQ1: Mutation analysis}
+\label{sec:eval-mut}
+
+\paragraph{Corpus.}
+Seventeen product--sum equations from the literature
+(\Cref{tab:corpus}): matrix products~\cite{golub2013matrix}, attention scores
+and outputs and the multi-head projections~\cite{vaswani2017attention},
+linear attention~\cite{katharopoulos2020linear}, $n$-mode products and CP
+reconstruction~\cite{kolda2009tensor}, a bilinear
+layer~\cite{tenenbaum2000bilinear}, a graph-convolution
+layer~\cite{kipf2017gcn}, a two-site MPS
+contraction~\cite{schollwoeck2011dmrg}, a mixture-of-experts
+combination~\cite{shazeer2017moe} and the bundle-adjustment gradient
+$J^\top r$~\cite{triggs2000bundle}. We restrict RQ1 to product--sum forms
+because every baseline can express them.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}l l@{}}
+\toprule
+\textbf{id} & \textbf{equation (as written in the \code{\_tex} literal)} \\
+\midrule
+matmul & $c_{ik} = \sum_{j} a_{ij} b_{jk}$ \\
+attn\_scores & $s_{\ax{b},\ax{h},\ax{q},\ax{k}} = \sum_{\ax{d}} q_{\ax{b},\ax{h},\ax{q},\ax{d}}\, k_{\ax{b},\ax{h},\ax{k},\ax{d}}$ \\
+mh\_proj\_out & $y_{\ax{b},\ax{s},\ax{m}} = \sum_{\ax{h},\ax{e}} o_{\ax{b},\ax{s},\ax{h},\ax{e}}\, W_{\ax{h},\ax{e},\ax{m}}$ \\
+cp\_reconstruct & $x_{ijk} = \sum_{r} a_{ir} b_{jr} c_{kr}$ \\
+gcn\_layer & $h_{\ax{n},\ax{o}} = \sum_{\ax{m},\ax{f}} A_{\ax{n},\ax{m}}\, x_{\ax{m},\ax{f}}\, W_{\ax{f},\ax{o}}$ \\
+ba\_gradient & $g_{\ax{v},\ax{p}} = \sum_{\ax{l},\ax{u}} J_{\ax{v},\ax{l},\ax{u},\ax{p}}\, r_{\ax{v},\ax{l},\ax{u}}$ \\
+\multicolumn{2}{@{}l}{\ldots\ and matvec, bilinear, outer, bmm, attn\_output, mh\_proj\_in,} \\
+\multicolumn{2}{@{}l}{linear\_attn\_kv, tucker\_mode1, bilinear\_pool, mps\_pair, moe\_combine.} \\
+\bottomrule
+\end{tabular}
+\caption{Six of the 17 corpus equations (axis names abbreviated here; the
+corpus uses words such as $\ax{batch}$, $\ax{head}$). Sources in the text and in
+\code{run\_mutation.py}.}
+\label{tab:corpus}
+\end{table}
+
+\paragraph{Mutants.}
+Eight operators act on an \emph{abstract program}---left-hand side, factor
+subscripts, summation set, and the binding of variables to tensors:
+M1 permute two adjacent indices of a factor; M2 replace an index of a
+factor by another index of the equation; M3 drop an index; M4 add an index;
+M5 drop, replace or add a summed index; M6 permute two adjacent left-hand
+indices; M7 drop or add a left-hand index; M8 swap the tensors bound to two
+variables. Applied exhaustively they yield 564 mutants.
+
+\paragraph{Tools.}
+Each tool realises the abstract program in its own syntax:
+\code{np.einsum} and \code{einops.einsum} use the subscripts and bind
+operands by position (no summation marker); \code{xr.dot(..., dim=K)
+.transpose(*I)} and \code{jax.jit(hax.dot(..., axis=K).rearrange(I))} use
+names carried by the data (no subscripts); ours uses everything. If a
+mutation leaves a tool's program unchanged it is \emph{not a mutant} for
+that tool: forgetting $\sum$ cannot be written in \code{np.einsum}, and
+permuting an operand's subscript cannot be written in xarray. For ours, the
+verdict is \code{g++ -fsyntax-only} on a generated translation unit that
+binds \code{TypedTensor}s with the original declared labels and assigns the
+result to the original result type; accepted mutants are evaluated with the
+run-time path.
+
+\paragraph{Outcomes.}
+Each mutant runs on the same random FP64 data as the original and is
+classified as \emph{static} (rejected by the compiler or the JAX tracer),
+\emph{run time} (exception), \emph{shape} (completes with another
+shape---an error deferred to the consumer), \emph{silent} (same shape,
+different values), or \emph{equivalent} (same values). Named tools are
+compared by axis name, positional tools by position. We use two extent
+regimes: every axis distinct (2, 3, 4, \ldots), which gives positional tools
+the best chance to fail loudly, and every axis equal to 3, which models
+coinciding extents.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+& \textbf{mut.} & \textbf{static} & \textbf{run} & \textbf{shape} & \textbf{silent} & \textbf{equiv.} \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{All extents distinct}} \\
+numpy einsum & 446 & 0 & 340 & 106 & 0 & 0 \\
+einops einsum & 446 & 0 & 340 & 106 & 0 & 0 \\
+xarray & 213 & 0 & 181 & 2 & 0 & 30 \\
+Haliax (jit) & 213 & 184 & 0 & 0 & 0 & 29 \\
+\textbf{ours} & 564 & \textbf{504} & 0 & 0 & \textbf{0} & 60 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{All extents equal}} \\
+numpy einsum & 446 & 0 & 202 & 66 & \textbf{178} & 0 \\
+einops einsum & 446 & 0 & 202 & 66 & \textbf{178} & 0 \\
+xarray & 213 & 0 & 181 & 2 & 0 & 30 \\
+Haliax (jit) & 213 & 184 & 0 & 0 & 0 & 29 \\
+\textbf{ours} & 564 & \textbf{504} & 0 & 0 & \textbf{0} & 60 \\
+\bottomrule
+\end{tabular}
+\caption{Outcomes of the 564 mutants. ``mut.'': mutations that change the
+tool's program (the rest are not expressible in that tool).}
+\label{tab:mutation}
+\end{table}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}l r l l l@{}}
+\toprule
+\textbf{op} & \textbf{n} & \textbf{numpy (equal ext.)} & \textbf{Haliax} & \textbf{ours} \\
+\midrule
+M1 subscript permute & 60 & 60 silent & n/a & 60 equiv. \\
+M2 index substitute & 120 & 73 silent, 47 run & n/a & 120 static \\
+M3 index drop & 98 & 98 run & n/a & 98 static \\
+M4 index add & 48 & 48 run & n/a & 48 static \\
+M5 summation set & 118 & n/a & 118 trace & 118 static \\
+M6 LHS permute & 29 & 29 silent & 29 equiv. & 29 static$^\ast$ \\
+M7 LHS set & 66 & 66 shape & 66 trace & 66 static \\
+M8 operand swap & 25 & 16 silent, 9 run & n/a & 25 static \\
+\bottomrule
+\end{tabular}
+\caption{Per operator, extents equal. $^\ast$Conservative: the result is
+equal by name, but its declared result type fixes the layout.}
+\label{tab:byop}
+\end{table}
+
+\paragraph{Results.}
+\Cref{tab:mutation,tab:byop} answer RQ1.
+\emph{Positional einsum is silently wrong whenever extents coincide}: with
+equal extents NumPy returns a wrong tensor of the expected shape for 178 of
+446 mutants (39.9\%); with distinct extents the same mutants fail loudly at
+run time. Every M1 (transposed operand), M6 (transposed result) and most
+M2 and M8 mutants are silent. einops behaves exactly like NumPy: its names
+are local to the pattern.
+\emph{Named run-time libraries avoid silent errors}: xarray and Haliax return
+no silent result; 351 of the 564 mutations cannot even be written there,
+because the user writes no subscripts. They detect the remaining errors when
+the program runs (xarray) or is traced (Haliax).
+\emph{Our compile-time check} rejects 504 mutants and accepts 60. All 60
+accepted mutants are M1 permutations, which are equivalent under name-based
+binding and compute the original result. Of the 504 rejections, 475 violate the
+index rules of \Cref{sec:lang} (the run-time path rejects them too, so
+there is no result to compare); the other 29 are M6 permutations of the
+left-hand side, which compute the original result by name---we reject them
+because the declared result type fixes the layout, a deliberate,
+conservative choice. No mutant produced a silent result, and the
+compile-time and run-time paths agree on all 564 verdicts.
+
+The comparison with Haliax deserves care, because the difference is not the
+number of silent errors. Both are free of them. The differences are
+\emph{when} and \emph{what}: our check runs in the compiler, before any
+program is executed, whereas trace-time checking requires running the Python
+program up to the \code{jit} call with concrete shapes; and our check is
+applied to the equation of the paper---its subscripts are written and
+checked against the data's declared axes---whereas in a named-value library
+the equation is not in the code at all.
+
+\subsection{RQ2: Coverage beyond contractions}
+\label{sec:eval-cov}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{equation} & \textbf{v2} & \textbf{v3} \\
+\midrule
+softmax~\cite{vaswani2017attention} & acc. & acc. \\
+layer-norm mean, normalisation~\cite{ba2016layernorm} & acc. & acc. \\
+RMSNorm~\cite{zhang2019rmsnorm}, cross-entropy & acc. & acc. \\
+residual + projection, scores $/\sqrt{64}$ & acc. & acc. \\
+GELU, $\tanh$ approximation~\cite{hendrycks2016gelu} & acc. & acc. \\
+\midrule
+trace $\sum_i a_{i,i}$ & C4 & C4 \\
+trace $\sum_{i,j} \delta_{i,j} a_{i,j}$ & --- & acc.$^\dagger$ \\
+Gram $\sum_f x_{i,f}x_{j,f}$ & C7 & C7 \\
+Gram $\sum_f x_{i,f}y_{j,f}$, $y$ renamed $x$ & --- & acc.$^\ddagger$ \\
+max-pooling $\max_k x_{i,k}$ & C1 & acc. \\
+ReLU $[x_i > 0]\,x_i$; arg-max $[x_{i,k} \ge m_i]$ & --- & acc. \\
+$\operatorname{solve}(A_{c,d}, b_c)$, $\operatorname{K}(m_i)$ & --- & acc. \\
+convolution $\sum_k w_k x_{i+k}$ & C1 & C1 \\
+\bottomrule
+\end{tabular}
+\caption{Coverage of common non-contraction equations, as literals bound to
+\code{TypedTensor}s (\code{bench/ct\_tex/coverage.py}; verdict of
+\code{g++ -fsyntax-only}). $^\dagger$In a document $\delta$ is built in;
+in hand-written C++ it is bound to \code{tex::program::eye}.
+$^\ddagger$In a document the rename is written as $x_{j,f}$ and inserted by
+the generator (\Cref{sec:docs}).}
+\label{tab:coverage}
+\end{table}
+
+\Cref{tab:coverage} lists common equations that are not plain contractions,
+each compiled as a literal by a script, so that the table can be re-run.
+Normalisations, softmax, losses and residual connections are expressible as
+one or two equations, as in version~2. Of the four constructs that
+version~2 rejected, three are now expressible. Reductions other than $\sum$
+are binders ($\max$, $\min$) checked like $\sum$. A trace and a Gram matrix
+are \emph{still rejected} in their direct forms, by design: a repeated index
+and a variable with two subscript sets remain errors (C4, C7), because in
+the mutation analysis exactly these shapes are what a mistyped subscript
+looks like. They are written instead with a Kronecker delta and with a renamed
+operand, and in a document both are supplied automatically
+(\Cref{sec:docs}). Index arithmetic (convolution) is still rejected, not
+misread. A known trap remains: \LaTeX{} writes function application as
+juxtaposition, so $\Phi(x_i)$ reads as a product with a variable $\Phi$;
+because $\Phi$ is unbound, C5 rejects it at compile time. Functions that need
+their own semantics are written as rules, \code{\textbackslash operatorname\{K\}(\ldots)}.
+
+\subsection{RQ3: Cost}
+\label{sec:eval-cost}
+
+\paragraph{Compile time.}
+We compile a translation unit with $N$ distinct matrix-product equations,
+either as \code{\_tex} literals or as run-time strings evaluated by the same
+engine (\Cref{tab:compile}). The check itself (\code{-fsyntax-only}) costs
+about 7\,ms per equation (1.25\,s vs.\ 0.54\,s at $N{=}100$). Full
+optimised compilation adds about 55\,ms per equation, mostly code generation
+for per-equation result types and binding checks. An earlier version that
+used the analysed \code{Equation} value as a template argument and
+instantiated the evaluator per equation took 32.5\,s for $N{=}100$; keying
+templates on the source string and sharing the evaluator reduced it to
+about 12\,s. Compared with version~2, the header now carries the reductions,
+brackets and rules, and a one-equation unit takes 2.0\,s instead of 1.4\,s
+at \code{-O2}.
+
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}r rr rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{\code{-fsyntax-only} (s)} & \multicolumn{2}{c}{\code{-O2 -c} (s)} & \multicolumn{2}{c}{max RSS (MiB)} \\
+$N$ & literal & string & literal & string & literal & string \\
+\midrule
+1 & 0.38 & 0.37 & 2.04 & 2.28 & 207 & 214 \\
+10 & --- & --- & 2.92 & 2.59 & 257 & 233 \\
+50 & 0.81 & 0.46 & 7.03 & 4.45 & 351 & 330 \\
+100 & 1.25 & 0.54 & 12.28 & 6.80 & 454 & 349 \\
+\bottomrule
+\end{tabular}
+\caption{Compile cost, median of 5 runs, code of version~3. ``string'':
+the same equations checked and evaluated at run time.}
+\label{tab:compile}
+\end{table}
+
+\paragraph{Run time.}
+For $c_{ik} = \sum_j a_{ij}b_{jk}$ (median of 30 runs), the literal path
+takes 0.008, 0.026, 0.164 and 1.10\,ms for $n = 16, 32, 64, 128$; the
+run-time string path 0.011, 0.027, 0.161 and 1.12\,ms; the library's
+existing \code{contract()} 0.037, 0.153, 1.06 and 7.68\,ms; the version-1
+run-time evaluator, which materialises the product before summing, 0.15,
+1.19, 9.43 and 76.4\,ms. The equation evaluator is about seven times faster
+than in version~2 (7.62\,ms at $n{=}128$): strided loops now advance
+their offsets incrementally instead of recomputing them from the full
+multi-index for each element. It is compiled without OpenMP here. The checks add no measurable run-time cost,
+and parsing a run-time string is negligible against the contraction. None of
+the paths uses BLAS.
+
+\subsection{Threats to validity}
+The mutation corpus is small and chosen by the author; it is drawn from
+standard sources and published with the scripts so that it can be extended.
+Mutation operators model single local edits; real faults can be compound.
+Outcomes depend on the extent regime, and we report the two extremes. The
+baselines are run as their documentation suggests; a different idiom (for
+example, runtime assertions on shapes) would change their numbers, but not
+the silent class, which requires coinciding extents. The case studies were
+written by the author of the library, who also wrote most of the independent
+references; where the reference is a re-implementation of the same
+algorithm, agreement shows that the document computes what it says, not
+that the method is right. None of the plasma cases is compared with an
+established code (FreeGS, VMEC~\cite{hirshman1983vmec},
+DESC~\cite{dudt2020desc}). Only GCC 12.3 was tested. Compile-time numbers
+are for one machine.
+
+% =====================================================================
+\section{Case Studies: Papers That Run}
+\label{sec:cases}
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright}p{0.25\textwidth} r r r >{\raggedright}p{0.24\textwidth} >{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
+\toprule
+\textbf{Paper} & \textbf{eq.} & \textbf{idx} & \textbf{nest} & \textbf{Reference} & \textbf{Result (version-3 code)} \\
+\midrule
+Softmax regression on the iris data~\cite{fisher1936iris} & 8 & 2 & 0 & the same steps in NumPy & loss $0.0662757$, equal in all printed digits \\
+Field lines of a torus: Biot--Savart of straight segments, DOP853~\cite{hairer1993ode} & 13 & 3 & 2 & own Biot--Savart, SciPy DOP853 (tol.\ $10^{-12}$) & heliotron, closed lines: $\le 1.7\times10^{-5}$\,m after one turn (12 lines); the 4 outer lines leave in both \\
+Free-boundary Grad--Shafranov equilibrium~\cite{freidberg2014mhd} & 47 & 4 & 1 & the same discretisation in NumPy & $|\Delta\psi| \le 8.4\times10^{-6}$ ($\psi_{\max} = 1.31$), currents $\le 1.2\times10^{-8}$ \\
+\quad the same with rules \code{K}, \code{E}, \code{solve} & 31 & 4 & 1 & the version above & axis and separatrix flux equal to 6 digits \\
+Light around a rotating black hole (Kerr~\cite{kerr1963}) & 38 & 5 & 2 & exactly conserved $E$, $L_z$; $g_{ij}u^iu^j = 0$ & drift $\le 1.6\times10^{-9}$, $2.1\times10^{-9}$, $7.4\times10^{-9}$ (spin 0.9) \\
+Ricci tensor of the Kerr metric & 37 & 6 & 0 & vacuum: $R_{ij} = 0$; charged (Kerr--Newman~\cite{newman1965}): $R^i{}_jR^j{}_i = 4Q^4/r^8$ & $|R_{ij}| \le 6.4\times10^{-9}$ (spin 0), $1.5\times10^{-8}$ (0.9); charged: within $4\times10^{-6}$ relative \\
+Boozer coordinates~\cite{boozer1981} from field lines (+ a 30-equation line paper) & 29 & 3 & 0 & the angle $\nu$ measured on the field lines & $|\Delta\nu| \le 2.5\times10^{-5}$\,rad on 8 surfaces; solvability $\le 3\times10^{-11}$ \\
+Covariant divergence of the stress tensor (checks the equilibrium) & 46 & 4 & 0 & force balance $= 0$; control: pressure $\times 1.5$ & residual RMS 1.2\%, max 2.2\% of the largest force; control 10.7\%, 17.8\% \\
+3-D equilibrium by energy minimisation (as in VMEC~\cite{hirshman1983vmec}) & 61 & 3 & 2 & Solov'ev solution; vacuum field lines & Solov'ev: flux-label error $\le 6.0\times10^{-5}$; stellarator: axis transform $0.41202$ vs.\ $0.41201^{\ast}$ \\
+\midrule
+\textbf{Total} & \textbf{279} & & & & \\
+\bottomrule
+\end{tabular}
+\caption{The eight papers. ``eq.'': display equations in the document
+(the equilibrium variant with rules and the field-line paper that feeds the
+Boozer paper are not counted in the total); ``idx'': most indices on one
+symbol; ``nest'': depth of nested iterations. Every result was re-measured
+with the code of this version (\code{paper/v3/cases}), except the one marked
+$^\ast$, from a run of the same document on 1 December 2026.}
+\label{tab:cases}
+\end{table*}
+
+The notation was designed around deep-learning equations. To test whether
+it carries a scientific computation from data to result, we wrote eight
+papers in LyX and ran them as written (\Cref{tab:cases}). They range from a
+textbook machine-learning example to general relativity and magnetic
+confinement, and were chosen to stress different parts of the language: many
+indices on one symbol (the Ricci paper differentiates a Christoffel symbol,
+six indices with the point and the stencil), nested iterations (an explicit
+Runge--Kutta stage loop inside a time loop), reductions and masks (the
+magnetic axis by $\max$, the plasma region by Iverson brackets), iterative
+linear algebra (Newton--Schulz), and three-dimensional geometry by Fourier
+series. Each document holds its data files. The results in \Cref{tab:cases} were
+re-measured with the code of this version; the supporting numbers in the
+text (sizes of single terms, the grid study, the elliptic integrals) are
+from runs of the same documents between 30 November and 2 December 2026,
+and the scripts that produce them are published with the documents. Since nothing
+of the method is outside the document, a paper is checked by checking its
+equations against an independent reference: the same algorithm written
+separately in NumPy or SciPy, an exact solution, or a quantity that is
+exactly conserved. A deliberately wrong control accompanies the checks where
+a check could pass for the wrong reason.
+
+\paragraph{The references.}
+The Ricci paper is the clearest example of a strong check: in vacuum each of
+the four terms of $R_{ij}$ is between $4\times10^{-4}$ and $5\times10^{-2}$,
+and only their sum vanishes, to $6.4\times10^{-9}$ (the finite-difference
+error); with a charge the components become $O(10^{-3})$ while the trace
+stays at $10^{-9}$, and $R^i{}_jR^j{}_i$ matches the closed form at all eight
+points. Likewise, the three terms of the stress divergence are each up to
+131 times the largest force and cancel to 1.2\%; a 50\% error in the pressure
+leaves 10.7\%, and refining the equilibrium grid from 20 to 60 points
+reduces the residual from 4.6\% to 0.54\%, as a discretisation error should.
+Exact agreement with an independent program is the weaker check (it
+repeats any shared misunderstanding), which is why we use it only where no
+exact reference exists.
+
+\paragraph{One equation set, many inputs; one paper's output, another's input.}
+Because a document reads its data, the same thirteen field-line equations
+compute a tokamak, a tokamak with divertor coils, a heliac and a heliotron:
+only the coil files change. The Boozer paper reads, as its data, the records
+written by a second document that traces field lines with $\forall n$; the
+pipeline from coils to Boozer spectra is two papers and a reshaping script.
+
+\paragraph{What the type did not catch.}
+While the geodesic paper was being written, the position update was three
+times placed one level too deep, inside the twelve-stage Runge--Kutta loop
+instead of after it. Every equation was index-correct, so the document
+compiled and ran; the rays bent wrongly. The error was found only because
+the paper also computes the conserved energy and angular momentum, which
+drifted. Iteration structure is invisible to an index type: an equation
+does not know which loop it is in. A second class of error is equally
+invisible: a numeral. Numerals in a literal are stored with six decimals
+(the AST is a structural constant), so $\pi$ written as $3.141593$ makes the
+elliptic integrals of the equilibrium paper differ from SciPy's by
+$1.1\times10^{-7}$---exactly the rounding of $\pi$. Both observations argue
+for what the case studies do anyway: a type check of the equations plus an
+independent check of the result.
+
+\paragraph{Cost of writing.}
+The eight papers took 279 equations. The largest, the 3-D equilibrium, is
+61 equations including a conjugate-gradient iteration. We do not claim that the
+documents are fast: evaluation uses loops (with threads only for large
+operations and for $\forall$ indices), and the runs take from 3\,s (iris)
+to minutes (3-D equilibrium).
+
+% =====================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\paragraph{What the type buys.}
+Writing the equation once, in the notation of the paper, and having the
+compiler check it against the declared axes of the data closes the gap
+between what was published and what was run. With documents as programs
+the gap closes for a whole method section: there is no second, hand-written
+version of the computation that could drift from the paper. The same
+property is useful when code is produced by translation, by a person or a
+model: a translated equation that compiles is consistent with the axes it
+is applied to. We have not measured this use, and claim only the mechanism.
+
+\paragraph{What it does not buy.}
+The case studies make the boundary concrete. An index type checks each
+equation; it does not check the algorithm. A statement in the wrong loop,
+an iteration count, a sign, a numeral, a stencil weight---all type-check.
+Independent checks of the result are therefore not optional, and a paper
+written this way should carry them, as ours do.
+
+\paragraph{Limitations.}
+Extents are not part of the type; combining name checks with extent
+reasoning in the style of size types or staged shape
+types~\cite{henriksen2021size,suwa2026staged} is the natural next step. The
+notation lacks index arithmetic, so convolutions and stencils are written
+with explicit offset tables. A repeated index and a variable with two
+subscript sets remain errors; a trace and a Gram matrix need a delta and a
+rename. Renaming is matched by position, so it presumes that the reader
+knows the declaration's axis order. Numerals keep six decimals. Iteration
+structure is not checked. Diagnostics are legible but wrapped in template
+instantiation notes; C++26 constant-evaluated \code{static\_assert}
+messages would allow plain sentences. Evaluation uses loops, with threads
+for large operations and independent indices, and does not route
+contractions to the library's Eigen or WebGPU back ends. The case-study
+documents are written in Japanese. The implementation is a single-author
+research prototype.
+
+% =====================================================================
+\section{Conclusion}
+A \LaTeX{} equation in named-tensor notation can be the type of the C++ code
+that evaluates it. The compiler parses the equation, checks its indices and
+its agreement with the declared axes of the tensors it is applied to, and
+infers the result type. Against 564 mutants of published equations it
+rejected every mutant that violates the index rules and accepted every
+layout-only mutant, while positional \code{einsum} returned 40\% of its
+mutants as silently wrong tensors when extents coincide. With conditions,
+iterations, renaming, a built-in delta, rules and independent indices, the
+same check extends to papers that run as written: eight of them, 279
+equations from machine learning to general relativity and plasma
+equilibria, reproduce independent references. They also show that an index
+type is a check of equations, not of algorithms.
+
+\paragraph{Availability.}
+\url{https://github.com/uyuutosa/tensor}, tag \code{paper-v3-preprint}:
+\code{include/tensor/tex/static.hpp}, \code{include/tensor/tex/program.hpp},
+\code{lyx-export/}, \code{tests/}, \code{bench/eq\_mutation/},
+\code{bench/ct\_tex/}, and the case studies with their data and checks in
+\code{paper/v3/cases/}.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\appendix
+\onecolumn
+\section{Diagnostics (GCC 12.3)}
+\label{app:diagnostics}
+Each file in \code{tests/compile\_fail/} must fail to compile with the text
+below; a control file must compile. Essential lines only.
+{\scriptsize
+\begin{verbatim}
+C1  R"(c_{ij} = a_{ij} +)"_tex
+    In instantiation of 'struct tensor::tex::ct::error::syntax_error<
+        17, FixedString<2>{"$"}>'
+    static assertion failed: tex: syntax error
+      (Offset = byte offset, Context = source from that offset)
+C2  R"(c_{i} = \sum_{k} a_{i})"_tex
+    In instantiation of 'struct tensor::tex::ct::error::sum_index_not_in_body<
+        FixedString<2>{"k"}>'
+    static assertion failed: tex: \sum over an index that does not occur in its body
+C3  R"(c_{ik} = a_{ij} b_{jk})"_tex                       // forgot \sum_j
+    In instantiation of 'struct tensor::tex::ct::error::lhs_rhs_index_mismatch<
+        FixedString<2>{"-"}, FixedString<2>{"j"}>'
+    static assertion failed: tex: free indices of the right-hand side differ from the left-hand side
+      (Missing = on LHS but not free on RHS, Extra = free on RHS but not on LHS)
+C4  R"(c = \sum_i a_{ii})"_tex
+    In instantiation of 'struct tensor::tex::ct::error::repeated_index_in_subscript<
+        FixedString<2>{"i"}>'
+C5  bind<"a">(a) only, for R"(c_{ik} = \sum_j a_{ij} b_{jk})"
+    In instantiation of 'struct tensor::tex::ct::error::unbound_variable<FixedString<2>{"b"}>'
+C6  TypedTensor<double,"batch","classes"> x;
+    R"(l_{\mathsf{batch}} = \sum_{\mathsf{feature}} x_{batch,feature})"_tex(bind<"x">(x))
+    In instantiation of 'struct tensor::tex::ct::error::subscript_does_not_match_tensor_labels<
+        FixedString<2>{"x"}, FixedString<14>{"batch,feature"}, FixedString<14>{"batch,classes"}>'
+C7  R"(c_{ij} = a_{ij} + a_{i})"_tex
+    In instantiation of 'struct tensor::tex::ct::error::variable_with_two_subscript_sets<
+        FixedString<2>{"a"}>'
+Result type:  TypedTensor<double,"b"> l =
+                R"(l_{c} = \sum_{b} x_{b,c})"_tex(bind<"x">(x));   // summed the wrong axis
+    [with Other = {FixedString<2>{"c"}}; T = double; Labels = {FixedString<2>{"b"}}]
+    static assertion failed: TypedTensor: axis labels differ; ...
+\end{verbatim}
+}
+
+\section{Erratum: changes from version 1}
+\label{app:erratum}
+Version~1~\cite{sato2026v1} (Zenodo, 17 May 2026) is superseded. The
+following statements in it were not supported by the code and are
+withdrawn:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \emph{Bundle-adjustment results (Table 4).} The rows labelled
+  ``tensor / reference'' and ``tensor / Eigen'' were produced by NumPy
+  stand-ins that never called the library, on synthetic scenes only; the
+  ETH3D, Strecha and BAL scenes described in the text were never loaded.
+  The case study is removed; the harness is archived with an explanation in
+  \code{archive/bench-mlsys-paper-v1/SUPERSEDED.md}.
+\item \emph{Static-catch rates (Table 3).} The suite had 10 bug entries and
+  no controls, not 50 bug entries, 25 controls and 450 programs. Python
+  translations were scored ``silent'' when they exited normally, without
+  comparing values, so a library that computed the correct result would
+  still have been reported as silent.
+  The tensor translations stated the intended labels rather than writing
+  the bug. The table is replaced by the mutation analysis of
+  \Cref{sec:eval-mut}.
+\item \emph{API.} \code{TypedTensor::from\_dynamic} and compile-time
+  refusal of mismatched contractions were described but did not exist.
+  Both are implemented in this version (\Cref{sec:impl}); typed
+  contraction is provided through equations.
+\item \emph{Type-level evaluation.} Version~1 stated that binding an
+  NTTP-labelled tensor to the run-time \code{\_tex} evaluator was a
+  type-level check; it was a run-time check after conversion. Version~2's
+  compile-time literal is a different, new mechanism.
+\item \emph{Citations.} ``Named Tensor Notation'' has three authors (Chiang,
+  Rush, Barak; TMLR 2023); einx is by Fervers et al.\ (ICLR 2026). Two
+  references that could not be verified were removed.
+\item \emph{Authorship wording.} The work has a single author; phrases
+  implying a second reviewing author were incorrect.
+\end{enumerate}
+The kernel-backend architecture (reference, Eigen and WebGPU adapters
+behind one C++20 concept) is unchanged and remains in the library, but it is
+no longer a claimed contribution of this paper.
+
+\section{Changes from version 2}
+\label{app:v2}
+Version~2 (Zenodo, 30 November 2026) is extended, not withdrawn. Its method
+and its mutation and cost results stand (re-measured with the code of this
+version in \Cref{sec:eval}). The following statements of version~2 no
+longer describe the library:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \emph{Syntax.} ``Operators whose semantics is not supported
+  (\code{\textbackslash max}, \ldots) are syntax errors.'' \code{\textbackslash max}
+  and \code{\textbackslash min} are now reductions checked like
+  $\sum$; Iverson brackets, \code{\textbackslash arccos} and operation rules
+  were added (\Cref{sec:lang}).
+\item \emph{Coverage (Table 5 of version 2).} Max-pooling is accepted.
+  A trace and a Gram matrix are expressible with a Kronecker delta and a
+  renamed operand; their direct forms are still rejected, now by design
+  (\Cref{tab:coverage}). Version~2's table was not produced by a script;
+  version~3's is (\code{bench/ct\_tex/coverage.py}).
+\item \emph{Limitations.} ``The notation lacks renaming, diagonals, index
+  arithmetic and non-sum reductions.'' Only index arithmetic remains
+  missing (\Cref{sec:discussion}).
+\item \emph{Evaluation.} ``It uses plain loops.'' Large contractions and
+  elementwise operations now run on OpenMP threads when compiled with
+  \code{-fopenmp}, and independent indices on \code{std::thread}s.
+\end{enumerate}
+New in version~3: documents as programs (\Cref{sec:docs}), the case
+studies (\Cref{sec:cases}), the scripted coverage table, a discussion of what
+the index type does not catch, and ten references for the case studies.
+
+\end{document}

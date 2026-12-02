@@ -1,0 +1,142 @@
+{
+ "compiler": "g++ (Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0",
+ "rows": [
+  {
+   "id": "softmax",
+   "cite": "vaswani2017attention",
+   "equations": [
+    "p_{q,k} = \\frac{\\exp{s_{q,k}}}{\\sum_{j}\\exp{t_{q,j}}}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "layernorm",
+   "cite": "ba2016layernorm",
+   "equations": [
+    "m_{b} = \\frac{1}{64}\\sum_{f} x_{b,f}",
+    "y_{b,f} = \\frac{x_{b,f} - m_{b}}{\\sqrt{v_{b} + 0.00001}}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "rmsnorm",
+   "cite": "zhang2019rmsnorm",
+   "equations": [
+    "y_{b,f} = \\frac{x_{b,f}}{\\sqrt{\\frac{1}{64}\\sum_{e} z_{b,e} z_{b,e} + 0.00001}} g_{f}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "cross_entropy",
+   "cite": "",
+   "equations": [
+    "l_{b} = -\\sum_{c} y_{b,c} \\log{p_{b,c}}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "residual_projection",
+   "cite": "",
+   "equations": [
+    "y_{b,o} = x_{b,o} + \\sum_{f} h_{b,f} W_{f,o}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "scaled_scores",
+   "cite": "vaswani2017attention",
+   "equations": [
+    "s_{q,k} = \\frac{1}{\\sqrt{64}} \\sum_{d} a_{q,d} c_{k,d}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "gelu_tanh",
+   "cite": "hendrycks2016gelu",
+   "equations": [
+    "y_{i} = 0.5 x_{i} (1 + \\tanh{(0.797885 (x_{i} + 0.044715 x_{i} x_{i} x_{i}))})"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "trace_diagonal",
+   "cite": "",
+   "equations": [
+    "c = \\sum_{i} a_{i,i}"
+   ],
+   "verdict": "repeated_index_in_subscript"
+  },
+  {
+   "id": "trace_delta",
+   "cite": "",
+   "equations": [
+    "c = \\sum_{i,j} \\delta_{i,j} a_{i,j}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "gram_same_variable",
+   "cite": "",
+   "equations": [
+    "g_{i,j} = \\sum_{f} x_{i,f} x_{j,f}"
+   ],
+   "verdict": "variable_with_two_subscript_sets"
+  },
+  {
+   "id": "gram_renamed",
+   "cite": "",
+   "equations": [
+    "g_{i,j} = \\sum_{f} x_{i,f} y_{j,f}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "convolution",
+   "cite": "",
+   "equations": [
+    "y_{i} = \\sum_{k} w_{k} x_{i+k}"
+   ],
+   "verdict": "syntax_error"
+  },
+  {
+   "id": "max_pooling",
+   "cite": "",
+   "equations": [
+    "y_{i} = \\max_{k} x_{i,k}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "relu_iverson",
+   "cite": "",
+   "equations": [
+    "y_{i} = \\left[x_{i} > 0\\right] x_{i}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "argmax_indicator",
+   "cite": "",
+   "equations": [
+    "a_{i,k} = \\left[x_{i,k} \\ge m_{i}\\right]"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "linear_solve",
+   "cite": "",
+   "equations": [
+    "x_{d} = \\operatorname{solve}\\left(A_{c,d}, b_{c}\\right)"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "elliptic_k",
+   "cite": "",
+   "equations": [
+    "y_{i} = \\operatorname{K}\\left(m_{i}\\right)"
+   ],
+   "verdict": "accepted"
+  }
+ ]
+}

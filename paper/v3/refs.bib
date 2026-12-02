@@ -1,0 +1,451 @@
+% v2 bibliography. Every entry was checked against the URL in its comment
+% (2026-11-29). Entries from v1 that could not be verified were dropped
+% (krishnan2024shapelang, rink2018modeling, jax-xmap-deletion) or replaced by a
+% primary source (hasktorch2020 -> hasktorch-typed).
+
+% ─── Named axes ──────────────────────────────────────────────────────────
+% verified: https://arxiv.org/abs/2102.13196 ; https://openreview.net/forum?id=hVT7SHlilx
+@article{chiang2023named,
+  author  = {Chiang, David and Rush, Alexander M. and Barak, Boaz},
+  title   = {Named Tensor Notation},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2023},
+  note    = {arXiv:2102.13196}
+}
+% verified: https://nlp.seas.harvard.edu/NamedTensor
+@misc{rush2019harmful,
+  author       = {Rush, Alexander M.},
+  title        = {Tensor Considered Harmful},
+  howpublished = {Harvard NLP blog, \url{https://nlp.seas.harvard.edu/NamedTensor}},
+  year         = {2019}
+}
+% verified: https://arxiv.org/abs/1710.06892
+@inproceedings{chen2017nexus,
+  author    = {Chen, Tongfei},
+  title     = {Typesafe Abstractions for Tensor Operations},
+  booktitle = {Proceedings of the 8th ACM SIGPLAN International Symposium on Scala (SCALA)},
+  year      = {2017},
+  note      = {arXiv:1710.06892}
+}
+% verified: https://arxiv.org/abs/2607.27987 (comments: "Published at ICLR 2026 (oral)")
+@inproceedings{fervers2026einx,
+  author    = {Fervers, Florian and Bullinger, Sebastian and Bodensteiner, Christoph and Arens, Michael},
+  title     = {It's All Just Vectorization: einx, a Universal Notation for Tensor Operations},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2026},
+  note      = {arXiv:2607.27987}
+}
+@inproceedings{rogozhnikov2022einops,
+  author    = {Rogozhnikov, Alex},
+  title     = {Einops: Clear and Reliable Tensor Manipulations with {E}instein-like Notation},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2022}
+}
+% verified: https://pypi.org/project/haliax/
+@misc{haliax,
+  author       = {{Stanford CRFM}},
+  title        = {Haliax: Named Tensors for Legible Deep Learning in {JAX}},
+  howpublished = {\url{https://github.com/stanford-crfm/haliax}},
+  year         = {2023},
+  note         = {Version 1.3 used in this paper}
+}
+@misc{penzai,
+  author       = {{Google DeepMind}},
+  title        = {Penzai: A {JAX} research toolkit with named axes},
+  howpublished = {\url{https://github.com/google-deepmind/penzai}},
+  year         = {2024}
+}
+@article{hoyer2017xarray,
+  author  = {Hoyer, Stephan and Hamman, Joseph},
+  title   = {xarray: {N-D} labeled arrays and datasets in {Python}},
+  journal = {Journal of Open Research Software},
+  volume  = {5},
+  number  = {1},
+  year    = {2017}
+}
+@misc{pytorch-named-tensors,
+  author       = {{PyTorch contributors}},
+  title        = {Named Tensors (prototype)},
+  howpublished = {\url{https://pytorch.org/docs/stable/named_tensor.html}},
+  year         = {2019}
+}
+% verified: https://zenodo.org/records/19862532
+@misc{sepulveda2026typed,
+  author       = {Sepulveda-Jimenez, Alfredo},
+  title        = {A Typed Named Tensor Notation for Deep Learning},
+  howpublished = {Zenodo preprint},
+  year         = {2026},
+  note         = {\url{https://zenodo.org/records/19862532}}
+}
+% verified: https://github.com/patrick-kidger/jaxtyping
+@misc{jaxtyping,
+  author       = {Kidger, Patrick},
+  title        = {jaxtyping: type annotations and runtime checking for shape and dtype of arrays},
+  howpublished = {\url{https://github.com/patrick-kidger/jaxtyping}},
+  year         = {2022}
+}
+@misc{torchtyping,
+  author       = {Kidger, Patrick},
+  title        = {torchtyping: type annotations for a tensor's shape, dtype, names},
+  howpublished = {\url{https://github.com/patrick-kidger/torchtyping}},
+  year         = {2021}
+}
+
+% ─── Index notation embedded in a host language ──────────────────────────
+% verified: https://wlandry.net/Projects/FTensor/
+@misc{landry2003ftensor,
+  author       = {Landry, Walter},
+  title        = {{FTensor}: A high performance tensor library using expression templates},
+  howpublished = {\url{https://wlandry.net/Projects/FTensor/}},
+  year         = {2003},
+  note         = {See also W.~Landry, ``Implementing a High Performance Tensor Library'', Scientific Programming 11(4), 2003}
+}
+% verified: https://github.com/ldalessa/ttl26
+@misc{ttl26,
+  author       = {{ldalessa}},
+  title        = {ttl26: a {C++26}-inspired tensor template library for {E}instein notation},
+  howpublished = {\url{https://github.com/ldalessa/ttl26}},
+  year         = {2025}
+}
+@misc{fastor,
+  author       = {Poya, Roman},
+  title        = {Fastor: A lightweight high-performance tensor algebra library for modern {C++}},
+  howpublished = {\url{https://github.com/romeric/Fastor}},
+  year         = {2017}
+}
+% verified: https://zenodo.org/records/21812188 ; https://github.com/QuantumKitHub/TensorOperations.jl/releases
+@misc{tensoroperations,
+  author       = {Haegeman, Jutho and others},
+  title        = {{TensorOperations.jl}, v5.7.0},
+  howpublished = {Zenodo, \url{https://zenodo.org/records/21812188}},
+  year         = {2026},
+  note         = {v5.7.0 rejects index expressions that violate Einstein summation rules at macro-expansion time}
+}
+% verified: https://github.com/mcabbott/Tullio.jl
+@misc{tullio,
+  author       = {Abbott, Michael},
+  title        = {{Tullio.jl}: an einsum macro for {J}ulia},
+  howpublished = {\url{https://github.com/mcabbott/Tullio.jl}},
+  year         = {2020}
+}
+% verified: https://arxiv.org/abs/1802.04730
+@misc{vasilache2018tc,
+  author        = {Vasilache, Nicolas and Zinenko, Oleksandr and Theodoridis, Theodoros and Goyal, Priya and DeVito, Zachary and Moses, William S. and Verdoolaege, Sven and Adams, Andrew and Cohen, Albert},
+  title         = {Tensor Comprehensions: Framework-Agnostic High-Performance Machine Learning Abstractions},
+  year          = {2018},
+  eprint        = {1802.04730},
+  archivePrefix = {arXiv}
+}
+@article{kjolstad2017taco,
+  author  = {Kjolstad, Fredrik and Kamil, Shoaib and Chou, Stephen and Lugato, David and Amarasinghe, Saman},
+  title   = {The Tensor Algebra Compiler},
+  journal = {Proc. ACM Program. Lang.},
+  volume  = {1},
+  number  = {OOPSLA},
+  year    = {2017}
+}
+% verified: https://www.cambridge.org/core/journals/journal-of-functional-programming/article/domainspecific-tensor-languages/19B95794B66C66E117DFCFC7A21E22D5
+@article{bernardy2025dstl,
+  author  = {Bernardy, Jean-Philippe and Jansson, Patrik},
+  title   = {Domain-Specific Tensor Languages},
+  journal = {Journal of Functional Programming},
+  year    = {2025},
+  note    = {arXiv:2312.02664}
+}
+
+% ─── Static shape types and analyses ─────────────────────────────────────
+% verified: https://www.khoury.northeastern.edu/home/jrslepak/typed-j.pdf
+@inproceedings{slepak2014remora,
+  author    = {Slepak, Justin and Shivers, Olin and Manolios, Panagiotis},
+  title     = {An Array-Oriented Language with Static Rank Polymorphism},
+  booktitle = {European Symposium on Programming (ESOP)},
+  year      = {2014}
+}
+% verified: https://dl.acm.org/doi/abs/10.1145/3460944.3464310
+@inproceedings{henriksen2021size,
+  author    = {Henriksen, Troels and Elsman, Martin},
+  title     = {Towards Size-Dependent Types for Array Programming},
+  booktitle = {ACM SIGPLAN International Workshop on Libraries, Languages and Compilers for Array Programming (ARRAY)},
+  year      = {2021},
+  doi       = {10.1145/3460944.3464310}
+}
+% verified: https://dl.acm.org/doi/10.1145/3473593
+@article{paszke2021dex,
+  author  = {Paszke, Adam and Johnson, Daniel D. and Duvenaud, David and Vytiniotis, Dimitrios and Radul, Alexey and Johnson, Matthew J. and Ragan-Kelley, Jonathan and Maclaurin, Dougal},
+  title   = {Getting to the Point: Index Sets and Parallelism-Preserving Autodiff for Pointful Array Programming},
+  journal = {Proc. ACM Program. Lang.},
+  volume  = {5},
+  number  = {ICFP},
+  pages   = {88:1--88:29},
+  year    = {2021},
+  doi     = {10.1145/3473593}
+}
+% verified: https://hackage.haskell.org/package/hasktorch-0.2.1.2/docs/Torch-Typed-Tensor.html
+@misc{hasktorch-typed,
+  author       = {{Hasktorch contributors}},
+  title        = {Hasktorch: {Torch.Typed.Tensor} (device, dtype and shape at the type level)},
+  howpublished = {\url{https://hackage.haskell.org/package/hasktorch}},
+  year         = {2020}
+}
+% verified: https://peps.python.org/pep-0646/
+@misc{pep646,
+  author       = {Mendoza, Mark and others},
+  title        = {{PEP} 646 -- Variadic Generics},
+  howpublished = {\url{https://peps.python.org/pep-0646/}},
+  year         = {2020},
+  note         = {Accepted for Python 3.11}
+}
+% verified: https://arxiv.org/abs/2203.08402 ; https://doi.org/10.1007/978-3-031-30044-8_8
+@inproceedings{hattori2023gradual,
+  author    = {Hattori, Momoko and Kobayashi, Naoki and Sato, Ryosuke},
+  title     = {Gradual Tensor Shape Checking},
+  booktitle = {European Symposium on Programming (ESOP)},
+  series    = {LNCS},
+  pages     = {197--224},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-30044-8_8}
+}
+% verified: https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2024.29
+@inproceedings{migeed2024gradual,
+  author    = {Migeed, Zeina and Reed, James and Ansel, Jason and Palsberg, Jens},
+  title     = {Generalizing Shape Analysis with Gradual Types},
+  booktitle = {European Conference on Object-Oriented Programming (ECOOP)},
+  series    = {LIPIcs},
+  volume    = {313},
+  pages     = {29:1--29:28},
+  year      = {2024},
+  doi       = {10.4230/LIPIcs.ECOOP.2024.29}
+}
+% verified: https://arxiv.org/abs/2604.23807 ; https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2026.28
+@inproceedings{suwa2026staged,
+  author    = {Suwa, Takashi and Igarashi, Atsushi},
+  title     = {Compile-Time Tensor Shape Checking via Staged Shape-Dependent Types},
+  booktitle = {European Conference on Object-Oriented Programming (ECOOP)},
+  series    = {LIPIcs},
+  volume    = {372},
+  year      = {2026},
+  doi       = {10.4230/LIPIcs.ECOOP.2026.28}
+}
+% verified: https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2020.15
+@inproceedings{lagouvardos2020pythia,
+  author    = {Lagouvardos, Sifis and Dolby, Julian and Grech, Neville and Antoniadis, Anastasios and Smaragdakis, Yannis},
+  title     = {Static Analysis of Shape in {TensorFlow} Programs},
+  booktitle = {European Conference on Object-Oriented Programming (ECOOP)},
+  series    = {LIPIcs},
+  volume    = {166},
+  pages     = {15:1--15:29},
+  year      = {2020},
+  doi       = {10.4230/LIPIcs.ECOOP.2020.15}
+}
+% verified: https://dl.acm.org/doi/abs/10.1145/3510454.3528638 ; https://arxiv.org/abs/2112.09037
+@inproceedings{jhoo2022pytea,
+  author    = {Jhoo, Ho Young and Kim, Sehoon and Song, Woosung and Park, Kyuyeon and Lee, DongKwon and Yi, Kwangkeun},
+  title     = {A Static Analyzer for Detecting Tensor Shape Errors in Deep Neural Network Training Code},
+  booktitle = {ICSE Companion},
+  year      = {2022},
+  doi       = {10.1145/3510454.3528638}
+}
+% verified: https://arxiv.org/abs/2011.13452
+@misc{verma2020shapeflow,
+  author        = {Verma, Sahil and Su, Zhendong},
+  title         = {{ShapeFlow}: Dynamic Shape Interpreter for {TensorFlow}},
+  year          = {2020},
+  eprint        = {2011.13452},
+  archivePrefix = {arXiv}
+}
+
+% ─── Empirical evidence ──────────────────────────────────────────────────
+% verified: https://arxiv.org/abs/1910.11015 ; https://dl.acm.org/doi/10.1145/3377811.3380395
+@inproceedings{humbatova2020taxonomy,
+  author    = {Humbatova, Nargiz and Jahangirova, Gunel and Bavota, Gabriele and Riccio, Vincenzo and Stocco, Andrea and Tonella, Paolo},
+  title     = {Taxonomy of Real Faults in Deep Learning Systems},
+  booktitle = {International Conference on Software Engineering (ICSE)},
+  year      = {2020},
+  doi       = {10.1145/3377811.3380395}
+}
+% verified: https://arxiv.org/abs/2106.02887
+@misc{wu2021shapefaults,
+  author        = {Wu, Dangwei and Shen, Beijun and Chen, Yuting},
+  title         = {An Empirical Study on Tensor Shape Faults in Deep Learning Systems},
+  year          = {2021},
+  eprint        = {2106.02887},
+  archivePrefix = {arXiv}
+}
+% verified: https://arxiv.org/abs/2502.18726
+@misc{daghighfarsoodeh2025deepbench,
+  author        = {Daghighfarsoodeh, Alireza and Wang, Chung-Yu and Taherkhani, Hamed and Sepidband, Melika and Abdollahi, Mohammad and Hemmati, Hadi and Pham, Hung Viet},
+  title         = {Deep-Bench: Deep Learning Benchmark Dataset for Code Generation},
+  year          = {2025},
+  eprint        = {2502.18726},
+  archivePrefix = {arXiv}
+}
+
+% ─── Notation-as-code and C++ precedents ─────────────────────────────────
+% verified: https://github.com/google/latexify_py
+@misc{latexify,
+  author       = {{Google}},
+  title        = {latexify: generate {LaTeX} expressions from {Python} code},
+  howpublished = {\url{https://github.com/google/latexify_py}},
+  year         = {2022}
+}
+% verified: https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3045r9
+@misc{p3045,
+  author       = {Pusz, Mateusz and others},
+  title        = {{P3045}: Quantities and units library},
+  howpublished = {ISO/IEC JTC1/SC22/WG21 paper, \url{https://wg21.link/p3045}},
+  year         = {2026},
+  note         = {Revision 9; reference implementation mp-units}
+}
+% verified: https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3094r6.html
+@misc{p3094,
+  author       = {Pusz, Mateusz},
+  title        = {{P3094}: \texttt{std::basic\_fixed\_string}},
+  howpublished = {ISO/IEC JTC1/SC22/WG21 paper, \url{https://wg21.link/p3094}},
+  year         = {2025}
+}
+@misc{p0732,
+  author       = {Maurer, Jens},
+  title        = {{P0732R2}: Class Types in Non-Type Template Parameters},
+  howpublished = {ISO/IEC JTC1/SC22/WG21 paper},
+  year         = {2018}
+}
+
+% ─── Sources of the corpus equations ─────────────────────────────────────
+@inproceedings{vaswani2017attention,
+  author    = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, {\L}ukasz and Polosukhin, Illia},
+  title     = {Attention Is All You Need},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2017}
+}
+@inproceedings{katharopoulos2020linear,
+  author    = {Katharopoulos, Angelos and Vyas, Apoorv and Pappas, Nikolaos and Fleuret, Fran{\c{c}}ois},
+  title     = {Transformers are {RNN}s: Fast Autoregressive Transformers with Linear Attention},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  year      = {2020}
+}
+@article{kolda2009tensor,
+  author  = {Kolda, Tamara G. and Bader, Brett W.},
+  title   = {Tensor Decompositions and Applications},
+  journal = {SIAM Review},
+  volume  = {51},
+  number  = {3},
+  pages   = {455--500},
+  year    = {2009}
+}
+@inproceedings{kipf2017gcn,
+  author    = {Kipf, Thomas N. and Welling, Max},
+  title     = {Semi-Supervised Classification with Graph Convolutional Networks},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2017}
+}
+@inproceedings{shazeer2017moe,
+  author    = {Shazeer, Noam and Mirhoseini, Azalia and Maziarz, Krzysztof and Davis, Andy and Le, Quoc and Hinton, Geoffrey and Dean, Jeff},
+  title     = {Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2017}
+}
+@inproceedings{triggs2000bundle,
+  author    = {Triggs, Bill and McLauchlan, Philip F. and Hartley, Richard I. and Fitzgibbon, Andrew W.},
+  title     = {Bundle Adjustment -- A Modern Synthesis},
+  booktitle = {Vision Algorithms: Theory and Practice},
+  series    = {LNCS},
+  volume    = {1883},
+  year      = {2000}
+}
+@article{schollwoeck2011dmrg,
+  author  = {Schollw{\"o}ck, Ulrich},
+  title   = {The density-matrix renormalization group in the age of matrix product states},
+  journal = {Annals of Physics},
+  volume  = {326},
+  number  = {1},
+  pages   = {96--192},
+  year    = {2011}
+}
+@book{golub2013matrix,
+  author    = {Golub, Gene H. and Van Loan, Charles F.},
+  title     = {Matrix Computations},
+  edition   = {4th},
+  publisher = {Johns Hopkins University Press},
+  year      = {2013}
+}
+@misc{ba2016layernorm,
+  author        = {Ba, Jimmy Lei and Kiros, Jamie Ryan and Hinton, Geoffrey E.},
+  title         = {Layer Normalization},
+  year          = {2016},
+  eprint        = {1607.06450},
+  archivePrefix = {arXiv}
+}
+@inproceedings{zhang2019rmsnorm,
+  author    = {Zhang, Biao and Sennrich, Rico},
+  title     = {Root Mean Square Layer Normalization},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2019}
+}
+@misc{hendrycks2016gelu,
+  author        = {Hendrycks, Dan and Gimpel, Kevin},
+  title         = {Gaussian Error Linear Units ({GELU}s)},
+  year          = {2016},
+  eprint        = {1606.08415},
+  archivePrefix = {arXiv}
+}
+@article{tenenbaum2000bilinear,
+  author    = {Tenenbaum, Joshua B. and Freeman, William T.},
+  title     = {Separating Style and Content with Bilinear Models},
+  journal   = {Neural Computation},
+  volume    = {12},
+  number    = {6},
+  pages     = {1247--1283},
+  year      = {2000}
+}
+
+% ─── This work, version 1 ────────────────────────────────────────────────
+% verified: https://zenodo.org/records/20255164
+@misc{sato2026v1,
+  author       = {Sato, Yu},
+  title        = {Named Axes as a Systems Discipline: Hybrid Compile-Time and Runtime Coordination for Tensor Programs},
+  howpublished = {Zenodo preprint, version paper-v1-preprint},
+  year         = {2026},
+  doi          = {10.5281/zenodo.20255164}
+}
+
+% ---- Added in version 3 (case studies). Each checked against its DOI record at api.crossref.org, 2026-12-03.
+@article{fisher1936iris,
+  author = {Fisher, R. A.}, title = {The Use of Multiple Measurements in Taxonomic Problems},
+  journal = {Annals of Eugenics}, volume = {7}, number = {2}, pages = {179--188}, year = {1936},
+  doi = {10.1111/j.1469-1809.1936.tb02137.x}, url = {https://doi.org/10.1111/j.1469-1809.1936.tb02137.x}}
+@book{hairer1993ode,
+  author = {Hairer, Ernst and N{\o}rsett, Syvert P. and Wanner, Gerhard},
+  title = {Solving Ordinary Differential Equations {I}: Nonstiff Problems}, edition = {2},
+  series = {Springer Series in Computational Mathematics}, volume = {8}, publisher = {Springer}, year = {1993},
+  doi = {10.1007/978-3-540-78862-1}, url = {https://doi.org/10.1007/978-3-540-78862-1}}
+@book{freidberg2014mhd,
+  author = {Freidberg, Jeffrey P.}, title = {Ideal {MHD}}, publisher = {Cambridge University Press}, year = {2014},
+  doi = {10.1017/CBO9780511795046}, url = {https://doi.org/10.1017/CBO9780511795046}}
+@article{kerr1963,
+  author = {Kerr, Roy P.}, title = {Gravitational Field of a Spinning Mass as an Example of Algebraically Special Metrics},
+  journal = {Physical Review Letters}, volume = {11}, pages = {237--238}, year = {1963},
+  doi = {10.1103/PhysRevLett.11.237}, url = {https://doi.org/10.1103/PhysRevLett.11.237}}
+@article{newman1965,
+  author = {Newman, E. T. and Couch, E. and Chinnapared, K. and Exton, A. and Prakash, A. and Torrence, R.},
+  title = {Metric of a Rotating, Charged Mass}, journal = {Journal of Mathematical Physics}, volume = {6},
+  pages = {918--919}, year = {1965}, doi = {10.1063/1.1704351}, url = {https://doi.org/10.1063/1.1704351}}
+@article{boozer1981,
+  author = {Boozer, Allen H.}, title = {Plasma Equilibrium with Rational Magnetic Surfaces},
+  journal = {The Physics of Fluids}, volume = {24}, pages = {1999--2003}, year = {1981},
+  doi = {10.1063/1.863297}, url = {https://doi.org/10.1063/1.863297}}
+@article{hirshman1983vmec,
+  author = {Hirshman, S. P. and Whitson, J. C.},
+  title = {Steepest-Descent Moment Method for Three-Dimensional Magnetohydrodynamic Equilibria},
+  journal = {The Physics of Fluids}, volume = {26}, pages = {3553--3568}, year = {1983},
+  doi = {10.1063/1.864116}, url = {https://doi.org/10.1063/1.864116}}
+@article{dudt2020desc,
+  author = {Dudt, D. W. and Kolemen, E.}, title = {{DESC}: A Stellarator Equilibrium Solver},
+  journal = {Physics of Plasmas}, volume = {27}, pages = {102513}, year = {2020},
+  doi = {10.1063/5.0020743}, url = {https://doi.org/10.1063/5.0020743}}
+@article{knuth1992notation,
+  author = {Knuth, Donald E.}, title = {Two Notes on Notation}, journal = {The American Mathematical Monthly},
+  volume = {99}, number = {5}, pages = {403--422}, year = {1992},
+  doi = {10.1080/00029890.1992.11995869}, url = {https://doi.org/10.1080/00029890.1992.11995869}}
+@book{higham2008functions,
+  author = {Higham, Nicholas J.}, title = {Functions of Matrices: Theory and Computation},
+  publisher = {SIAM}, year = {2008}, doi = {10.1137/1.9780898717778}, url = {https://doi.org/10.1137/1.9780898717778}}

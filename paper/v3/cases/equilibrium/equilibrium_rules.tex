@@ -1,0 +1,120 @@
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\begin{document}
+\section*{A free-boundary tokamak equilibrium, written as tensor equations (with operation rules)}
+The poloidal flux $\psi$ solves the Grad--Shafranov equation. We write it with its Green's function: the flux at a grid point $(r,z)$ is the sum over the plasma current in the grid cells $(p,q)$ and over the poloidal-field coils $c$. The grid is the Chebyshev grid $R_{r}\leftarrow\text{grid\_r.csv}$, $Z_{z}\leftarrow\text{grid\_z.csv}$; the same nodes as sources are $\rho_{p}\leftarrow\text{grid\_r.csv}$, $\eta_{q}\leftarrow\text{grid\_z.csv}$, with quadrature weights $w_{p}\leftarrow\text{weight\_r.csv}$, $v_{q}\leftarrow\text{weight\_z.csv}$. A variable written under other indices, as $R_{p}$, is the same values along other axes. The coils sit at $\mathrm{Rc}_{c}\leftarrow\text{coil\_r.csv}$, $\mathrm{Zc}_{c}\leftarrow\text{coil\_z.csv}$.
+
+\paragraph{Green's functions.} A ring current at $(\rho,\eta)$ gives the flux $4\sqrt{R\rho/\mu}\,\bigl((1-\mu/2)K(\mu)-E(\mu)\bigr)$ at $(R,Z)$, where $\mu$ is $4R\rho/\bigl((R+\rho)^{2}+(Z-\eta)^{2}\bigr)$. A cell's own flux uses its radius $\sqrt{w_{p}v_{q}/\pi}$, which $o$ switches on:
+\[
+\Phi_{r,z,p,q}=\left(R_{r}+\rho_{p}\right)\left(R_{r}+\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)
+\]
+\[
+o_{r,z,p,q}=\left[\left(R_{r}-\rho_{p}\right)\left(R_{r}-\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)<0.000001\right]
+\]
+\[
+\mu_{r,z,p,q}=\frac{4R_{r}\rho_{p}}{\Phi_{r,z,p,q}+o_{r,z,p,q}w_{p}v_{q}/3.141593}
+\]
+\[
+\kappa_{r,z,c}=\frac{4R_{r}\mathrm{Rc}_{c}}{\left(R_{r}+\mathrm{Rc}_{c}\right)\left(R_{r}+\mathrm{Rc}_{c}\right)+\left(Z_{z}-\mathrm{Zc}_{c}\right)\left(Z_{z}-\mathrm{Zc}_{c}\right)}
+\]
+With the complete elliptic integrals $K$ and $E$ (rules of the tensor library), the flux of a unit ring current is
+\[
+G_{r,z,p,q}=4\sqrt{\frac{R_{r}\rho_{p}}{\mu_{r,z,p,q}}}\left(\left(1-\frac{\mu_{r,z,p,q}}{2}\right)\operatorname{K}\left(\mu_{r,z,p,q}\right)-\operatorname{E}\left(\mu_{r,z,p,q}\right)\right)
+\]
+\[
+H_{r,z,c}=4\sqrt{\frac{R_{r}\mathrm{Rc}_{c}}{\kappa_{r,z,c}}}\left(\left(1-\frac{\kappa_{r,z,c}}{2}\right)\operatorname{K}\left(\kappa_{r,z,c}\right)-\operatorname{E}\left(\kappa_{r,z,c}\right)\right)
+\]
+
+\paragraph{Shape.} The coil currents put the X-point and three boundary points on one flux surface. The points are $\xi_{k}\leftarrow\text{point\_r.csv}$, $\zeta_{k}\leftarrow\text{point\_z.csv}$ (the fourth is the X-point, $\chi_{k}\leftarrow\text{x\_point.csv}$ picks it), and the flux there comes from the Chebyshev series of $\psi$ on the grid, with modes $m_{a}\leftarrow\text{modes.csv}$, $n_{b}\leftarrow\text{modes.csv}$ and $h_{a}\leftarrow\text{halves.csv}$, $g_{b}\leftarrow\text{halves.csv}$:
+\[
+\theta_{r}=\arccos\frac{R_{r}-3}{1.55}
+\]
+\[
+\vartheta_{z}=\arccos\frac{Z_{z}}{1.6}
+\]
+\[
+\mathrm{Ch}_{a,r}=0.05h_{a}\cos{\left(m_{a}\theta_{r}\right)}
+\]
+\[
+\Lambda_{b,z}=0.05g_{b}\cos{\left(n_{b}\vartheta_{z}\right)}
+\]
+\[
+\phi_{k}=\arccos\frac{\xi_{k}-3}{1.55}
+\]
+\[
+\varphi_{k}=\arccos\frac{\zeta_{k}}{1.6}
+\]
+\[
+Q_{k,r,z}=\sum_{a,b}\cos{\left(m_{a}\phi_{k}\right)}\mathrm{Ch}_{a,r}\cos{\left(n_{b}\varphi_{k}\right)}\Lambda_{b,z}
+\]
+\[
+U_{k,r,z}=\sum_{a,b}\frac{m_{a}\sin{\left(m_{a}\phi_{k}\right)}}{1.55\sin{\phi_{k}}}\mathrm{Ch}_{a,r}\cos{\left(n_{b}\varphi_{k}\right)}\Lambda_{b,z}
+\]
+\[
+V_{k,r,z}=\sum_{a,b}\cos{\left(m_{a}\phi_{k}\right)}\mathrm{Ch}_{a,r}\frac{n_{b}\sin{\left(n_{b}\varphi_{k}\right)}}{1.6\sin{\varphi_{k}}}\Lambda_{b,z}
+\]
+The conditions are $\psi(\text{point }k)-\psi(\text{X-point})$ for the boundary points and $\partial\psi/\partial R$, $\partial\psi/\partial Z$ at the X-point, chosen by $\Sigma_{e,k}\leftarrow\text{select\_psi.csv}$, $\tau_{e,k}\leftarrow\text{select\_dr.csv}$, $\upsilon_{e,k}\leftarrow\text{select\_dz.csv}$:
+\[
+L_{e,r,z}=\sum_{k}\left(\Sigma_{e,k}Q_{k,r,z}+\tau_{e,k}U_{k,r,z}+\upsilon_{e,k}V_{k,r,z}\right)
+\]
+\[
+M_{e,c}=\sum_{r,z}L_{e,r,z}H_{r,z,c}
+\]
+The coil currents solve the regularised least-squares problem; $\delta$ is the Kronecker delta:
+\[
+N_{c,d}=\sum_{e}M_{e,c}M_{e,d}+0.0001\delta_{c,d}
+\]
+
+\paragraph{Plasma.} The plasma carries $0.0833333$ (in units of one toroidal-field coil current), with the profile $\left(0.3R/3+0.7\cdot3/R\right)\left(1-\hat{\psi}\right)^{3/2}$ inside the separatrix. The magnetic axis is searched in
+\[
+W_{r,z}=\left[Z_{z}>-0.8\right]\left[Z_{z}<1\right]\left[R_{r}>1.8\right]\left[R_{r}<4.2\right]
+\]
+and the X-point is at height
+\[
+x=\sum_{k}\chi_{k}\zeta_{k}
+\]
+We start from all the current in one cell, $I_{p,q}\leftarrow\text{start.csv}$, and iterate:
+\begin{enumerate}
+\item For $t=1,\ldots,150$:
+
+\[
+F_{r,z}=\sum_{p,q}G_{r,z,p,q}I_{p,q}
+\]
+\[
+\Xi_{e}=-\sum_{r,z}L_{e,r,z}F_{r,z}
+\]
+\[
+y_{d}=\sum_{e}M_{e,d}\Xi_{e}
+\]
+\[
+J_{c}=\operatorname{solve}\left(N_{c,d},y_{d}\right)
+\]
+\[
+\psi_{r,z}=F_{r,z}+\sum_{c}H_{r,z,c}J_{c}
+\]
+\[
+\lambda=\max_{r,z}\left(\psi_{r,z}-1000\left(1-W_{r,z}\right)\right)
+\]
+\[
+\nu=\sum_{k,r,z}\chi_{k}Q_{k,r,z}\psi_{r,z}
+\]
+\[
+s_{r,z}=\frac{\psi_{r,z}-\lambda}{\nu-\lambda}
+\]
+\[
+\Theta_{r,z}=W_{r,z}\left[s_{r,z}\ge0\right]\left[s_{r,z}<1\right]\left[Z_{z}>x\right]\left(1-s_{r,z}\right)
+\]
+\[
+E_{p,q}=w_{p}v_{q}\left(\frac{0.3R_{p}}{3}+\frac{0.7\cdot3}{R_{p}}\right)\Theta_{p,q}\sqrt{\Theta_{p,q}}
+\]
+\[
+I_{p,q}\leftarrow0.7I_{p,q}+0.3\cdot0.0833333\frac{E_{p,q}}{\sum_{p,q}E_{p,q}}
+\]
+\end{enumerate}
+$J_{c}$ are the coil currents, $\lambda$ and $\nu$ the flux at the magnetic axis and on the separatrix.
+
+\begin{center}
+\includegraphics[width=0.8\linewidth]{equilibrium.png}
+\end{center}
+\end{document}

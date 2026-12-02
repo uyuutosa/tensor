@@ -1,0 +1,36 @@
+\documentclass{article}
+\begin{document}
+\section*{Softmax regression on the Iris measurements}
+The data are $N$ flowers with four measurements each and one of three species:
+$X_{n,f}\leftarrow\text{iris\_X.csv}$, $Y_{n,c}\leftarrow\text{iris\_Y.csv}$, $N\leftarrow150$.
+We start from $W_{f,c}\leftarrow0$ and $b_{c}\leftarrow0$ with learning rate $\eta\leftarrow0.1$.
+
+For $t=1,\ldots,500$, compute the class probabilities
+\[
+z_{n,c}=\sum_{f}X_{n,f}W_{f,c}+b_{c}
+\]
+\[
+p_{n,c}=\frac{\exp z_{n,c}}{\sum_{c}\exp z_{n,c}}
+\]
+and the gradients of the cross-entropy
+\[
+G_{f,c}=\frac{1}{N}\sum_{n}X_{n,f}\left(p_{n,c}-Y_{n,c}\right)
+\]
+\[
+g_{c}=\frac{1}{N}\sum_{n}\left(p_{n,c}-Y_{n,c}\right)
+\]
+and take a gradient step
+\[
+W_{f,c}\leftarrow W_{f,c}-\eta G_{f,c}
+\]
+\[
+b_{c}\leftarrow b_{c}-\eta g_{c}
+\]
+Finally, the loss and the mean probability of the correct species:
+\[
+L=-\frac{1}{N}\sum_{n,c}Y_{n,c}\log p_{n,c}
+\]
+\[
+A=\frac{1}{N}\sum_{n,c}Y_{n,c}p_{n,c}
+\]
+\end{document}

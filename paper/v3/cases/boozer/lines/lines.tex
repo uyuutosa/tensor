@@ -1,0 +1,53 @@
+\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+\title{Field lines of a heliotron with the magnetic potential and the winding angle}
+\maketitle
+\section{Conditions}
+The coils run from $P_{q,i}\leftarrow\text{coil\_start.csv}$ to $E_{q,j}\leftarrow\text{coil\_end.csv}$, with squared lengths $\ell_{q}\leftarrow\text{coil\_length2.csv}$ and currents $J_{q}\leftarrow\text{coil\_current\_base.csv}$. The lines start at $x_{n,l}\leftarrow\text{starts.csv}$ ($\forall n$: the lines are independent) with $\chi_{n}\leftarrow0$ and $\vartheta_{n}\leftarrow0$. $a_{s,m}\leftarrow\text{butcher\_a.csv}$, $b_{m}\leftarrow\text{butcher\_b.csv}$ is DOP853 with $h\leftarrow0.016362461737446838$. $\varepsilon_{l,i,j}\leftarrow\text{levi\_civita.csv}$, $\delta_{i,l}\leftarrow\text{delta.csv}$, $\Delta_{j,l}\leftarrow\text{delta.csv}$, $\omega_{l,i}\leftarrow\text{omega.csv}$, $\lambda_{l}\leftarrow\text{lam.csv}$, $\zeta_{l}\leftarrow\text{ez.csv}$ pick components. The winding is counted around $r\leftarrow3.192631$. We start from $K_{n,m,l}\leftarrow0$, $C_{n,m}\leftarrow0$, $T_{n,m}\leftarrow0$.
+\section{Integration}
+\begin{enumerate}
+\item For $t=1,\ldots,NSTEP$:
+\begin{enumerate}
+\item For each stage $s=1,\ldots,12$:
+
+\[Y_{n,l}=x_{n,l}+h\sum_{m}a_{s,m}K_{n,m,l}\]
+
+\[Z_{n,i}=\sum_{l}\delta_{i,l}Y_{n,l}\]
+\[u_{n,q,i}=Z_{n,i}-P_{q,i}\]
+\[w_{n,q,j}=\sum_{l}\Delta_{j,l}Y_{n,l}-E_{q,j}\]
+\[\alpha_{n,q}=\sqrt{\sum_{i}u_{n,q,i}u_{n,q,i}}\]
+\[\beta_{n,q}=\sqrt{\sum_{j}w_{n,q,j}w_{n,q,j}}\]
+\[\gamma_{n,q}=\frac{1}{2}\left(\alpha_{n,q}\alpha_{n,q}+\beta_{n,q}\beta_{n,q}-\ell_{q}\right)\]
+\[B_{n,l}=\sum_{q,i,j}\varepsilon_{l,i,j}u_{n,q,i}w_{n,q,j}\frac{J_{q}\left(\alpha_{n,q}+\beta_{n,q}\right)}{\alpha_{n,q}\beta_{n,q}\left(\alpha_{n,q}\beta_{n,q}+\gamma_{n,q}\right)}\]
+\[\rho_{n}=\sum_{l}\lambda_{l}Y_{n,l}Y_{n,l}\]
+\[\mathrm{Rn}_{n}=\sqrt{\rho_{n}}\]
+\[G_{n}=\sum_{l,i}\omega_{l,i}B_{n,l}Z_{n,i}\]
+\[\mathrm{Bs}_{n}=\sum_{l}B_{n,l}B_{n,l}\]
+\[\mathrm{Cd}_{n}=\frac{\rho_{n}\mathrm{Bs}_{n}}{G_{n}}\]
+\[\mathrm{Br}_{n}=\frac{\sum_{l}\lambda_{l}Y_{n,l}B_{n,l}}{\mathrm{Rn}_{n}}\]
+\[\mathrm{zn}_{n}=\sum_{l}\zeta_{l}Y_{n,l}\]
+\[\mathrm{bz}_{n}=\sum_{l}\zeta_{l}B_{n,l}\]
+\[\mathrm{dr}_{n}=\mathrm{Rn}_{n}-r\]
+\[\mathrm{Td}_{n}=\frac{\rho_{n}\left(\mathrm{dr}_{n}\mathrm{bz}_{n}-\mathrm{zn}_{n}\mathrm{Br}_{n}\right)}{G_{n}\left(\mathrm{dr}_{n}\mathrm{dr}_{n}+\mathrm{zn}_{n}\mathrm{zn}_{n}\right)}\]
+
+The field line, its potential (rate $RB^2/B_\varphi$) and its winding angle:
+
+\[\mathrm{Bs}_{n}\rightarrow\text{bsq.csv}\]
+\[\mathrm{Cd}_{n}\rightarrow\text{chidot.csv}\]
+\[\mathrm{Td}_{n}\rightarrow\text{winddot.csv}\]
+\[K_{n,s,l}\leftarrow\frac{\rho_{n}B_{n,l}}{G_{n}}\]
+\[C_{n,s}\leftarrow\mathrm{Cd}_{n}\]
+\[T_{n,s}\leftarrow\mathrm{Td}_{n}\]
+\end{enumerate}
+
+Take the step, evaluate the field there and record:
+
+\[x_{n,l}\leftarrow x_{n,l}+h\sum_{m}b_{m}K_{n,m,l}\]
+\[\chi_{n}\leftarrow\chi_{n}+h\sum_{m}b_{m}C_{n,m}\]
+\[\vartheta_{n}\leftarrow\vartheta_{n}+h\sum_{m}b_{m}T_{n,m}\]
+\[x_{n,l}\rightarrow\text{path.csv}\]
+\[\chi_{n}\rightarrow\text{chi.csv}\]
+\[\vartheta_{n}\rightarrow\text{wind.csv}\]
+\end{enumerate}
+\end{document}

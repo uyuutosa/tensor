@@ -1,0 +1,59 @@
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\section*{Field lines of a torus by Biot--Savart and an 8th-order Runge--Kutta}
+The coils are straight segments from $P_{q,i}\leftarrow\text{coil\_start.csv}$ to $E_{q,j}\leftarrow\text{coil\_end.csv}$ and squared lengths $\ell_{q}\leftarrow\text{coil\_length2.csv}$: twelve rectangular toroidal-field coils (a square-section donut), a plasma current ring and twelve ELM coils in two rows. The coils carry the base currents $J_{q}\leftarrow\text{coil\_current\_base.csv}$ plus the ELM pattern $M_{q}\leftarrow\text{coil\_current\_elm.csv}$ at strength $\kappa\leftarrow0.06$:
+\[
+I_{q}=J_{q}+\kappa M_{q}
+\] The field lines start at $x_{n,l}\leftarrow\text{starts.csv}$. The tableau of Dormand and Prince (DOP853) is $a_{s,m}\leftarrow\text{butcher\_a.csv}$, $b_{m}\leftarrow\text{butcher\_b.csv}$. $\varepsilon_{l,i,j}\leftarrow\text{levi\_civita.csv}$ is the Levi-Civita symbol, a variable written under other indices, as $x_{n,i}$, is the same values along other axes, $\omega_{l,i}\leftarrow\text{omega.csv}$ and $\lambda_{l}\leftarrow\text{lam.csv}$ pick out the toroidal direction. We step in the toroidal angle with $h\leftarrow0.1308996938995747$ ($2\pi/48$) and start from $K_{n,m,l}\leftarrow0$.
+\begin{enumerate}
+\item For $t=1,\ldots,14400$:
+\begin{enumerate}
+\item For each stage $s=1,\ldots,12$:
+
+\[
+Y_{n,l}=x_{n,l}+h\sum_{m}a_{s,m}K_{n,m,l}
+\]
+\[
+u_{n,q,i}=Y_{n,i}-P_{q,i}
+\]
+\[
+w_{n,q,j}=Y_{n,j}-E_{q,j}
+\]
+\[
+\alpha_{n,q}=\sqrt{\sum_{i}u_{n,q,i}u_{n,q,i}}
+\]
+\[
+\beta_{n,q}=\sqrt{\sum_{j}w_{n,q,j}w_{n,q,j}}
+\]
+\[
+\gamma_{n,q}=\frac{1}{2}\left(\alpha_{n,q}\alpha_{n,q}+\beta_{n,q}\beta_{n,q}-\ell_{q}\right)
+\]
+\[
+B_{n,l}=\sum_{q,i,j}\varepsilon_{l,i,j}u_{n,q,i}w_{n,q,j}\frac{I_{q}\left(\alpha_{n,q}+\beta_{n,q}\right)}{\alpha_{n,q}\beta_{n,q}\left(\alpha_{n,q}\beta_{n,q}+\gamma_{n,q}\right)}
+\]
+\[
+G_{n}=\sum_{l,i}\omega_{l,i}B_{n,l}Y_{n,i}
+\]
+\[
+\rho_{n}=\sum_{l}\lambda_{l}Y_{n,l}Y_{n,l}
+\]
+\[
+K_{n,s,l}\leftarrow\frac{\rho_{n}B_{n,l}}{G_{n}}
+\]
+\end{enumerate}
+Take the step and record the field lines:
+
+\[
+x_{n,l}\leftarrow x_{n,l}+h\sum_{m}b_{m}K_{n,m,l}
+\]
+\[
+x_{n,l}\rightarrow\text{orbit.csv}
+\]
+\end{enumerate}
+Every 48th step crosses $\varphi$ = 0, so the recorded points give the Poincar\'e section directly:
+
+\begin{center}
+\includegraphics[width=0.75\linewidth]{poincare.png}
+\end{center}
+\end{document}

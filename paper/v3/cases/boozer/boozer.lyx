@@ -1,0 +1,493 @@
+#LyX 2.3 created this file. For more info see http://www.lyx.org/
+\lyxformat 544
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+
+\end_preamble
+\use_default_options false
+\maintain_unincluded_children false
+\language english
+\language_package none
+\inputencoding auto
+\fontencoding default
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 0
+\bibtex_command default
+\index_command default
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize a4paper
+\use_geometry true
+\use_package amsmath 2
+\use_package amssymb 0
+\use_package cancel 0
+\use_package esint 1
+\use_package mathdots 0
+\use_package mathtools 0
+\use_package mhchem 0
+\use_package stackrel 0
+\use_package stmaryrd 0
+\use_package undertilde 0
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date true
+\justification true
+\use_refstyle 0
+\use_minted 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle default
+\tracking_changes false
+\output_changes false
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\end_header
+
+\begin_body
+
+\begin_layout Title
+Boozer coordinates of a heliotron by solving the magnetic differential equation
+\end_layout
+
+\begin_layout Abstract
+The field lines of a heliotron give its Boozer coordinates: the spectrum
+ of the field strength follows from averages along a line, and the angle
+ itself from a magnetic differential equation.
+ The document is compiled, the indices are checked, and the figure is drawn
+ from its results.
+ 
+\end_layout
+
+\begin_layout Section
+Data
+\end_layout
+
+\begin_layout Standard
+The field lines 
+\begin_inset Formula $x_{t,n,l}\leftarrow\text{x.csv}$
+\end_inset
+
+ at the toroidal angles 
+\begin_inset Formula $\varphi_{t}\leftarrow\text{phi.csv}$
+\end_inset
+
+, on nine surfaces 
+\begin_inset Formula $n$
+\end_inset
+
+, with 
+\begin_inset Formula $\chi_{t,n}\leftarrow\text{chi.csv}$
+\end_inset
+
+, its rate 
+\begin_inset Formula $D_{t,n}\leftarrow\text{chidot.csv}$
+\end_inset
+
+, the squared field 
+\begin_inset Formula $b_{t,n}\leftarrow\text{bsq.csv}$
+\end_inset
+
+ and the winding rate 
+\begin_inset Formula $v_{t,n}\leftarrow\text{winddot.csv}$
+\end_inset
+
+.
+ The modes are 
+\begin_inset Formula $m_{c}\leftarrow\text{m.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $n_{c}\leftarrow\text{n.csv}$
+\end_inset
+
+ with 
+\begin_inset Formula $\mathrm{fa}_{c}\leftarrow\text{factor.csv}$
+\end_inset
+
+; 
+\begin_inset Formula $\mathrm{zo}_{c}\leftarrow\text{zero.csv}$
+\end_inset
+
+ marks the mean.
+ 
+\begin_inset Formula $\lambda_{l}\leftarrow\text{lam.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\zeta_{l}\leftarrow\text{ez.csv}$
+\end_inset
+
+ pick components.
+ In a vacuum field the potential of one toroidal turn is set by the coils
+ alone: twelve currents pass through the hole of the torus, so 
+\begin_inset Formula $G\leftarrow-24$
+\end_inset
+
+.
+ 
+\end_layout
+
+\begin_layout Section
+Averages along the line
+\end_layout
+
+\begin_layout Standard
+A smooth window makes the averages converge fast; 
+\begin_inset Formula $\tau_{t}\leftarrow\text{tau.csv}$
+\end_inset
+
+ runs from 0 to 1: 
+\begin_inset Formula 
+\[
+w_{t}=\exp\left(-\frac{1}{\tau_{t}\left(1-\tau_{t}\right)}\right)
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\iota_{n}=\frac{\sum_{t}w_{t}v_{t,n}}{\sum_{t}w_{t}}
+\]
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Boozer angles
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\[
+\phi_{t,n}=\frac{\chi_{t,n}}{G}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+y_{t,n}=\frac{w_{t}D_{t,n}}{G}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+N_{n}=\sum_{t}y_{t,n}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\omega_{n,c}=m_{c}\iota_{n}-n_{c}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+C_{t,n,c}=\cos\left(\omega_{n,c}\phi_{t,n}\right)
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+S_{t,n,c}=\sin\left(\omega_{n,c}\phi_{t,n}\right)
+\]
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Spectrum of the field strength and the surface
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\[
+B_{t,n}=\sqrt{b_{t,n}}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Bc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}B_{t,n}C_{t,n,c}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Br}_{t,n}=\sum_{c}\mathrm{Bc}_{n,c}C_{t,n,c}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Eb}_{n}=\max_{t}\left(\operatorname{abs}\left(\frac{\mathrm{Br}_{t,n}}{B_{t,n}}-1\right)\right)
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+R_{t,n}=\sqrt{\sum_{l}\lambda_{l}x_{t,n,l}x_{t,n,l}}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+Z_{t,n}=\sum_{l}\zeta_{l}x_{t,n,l}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Rc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}R_{t,n}C_{t,n,c}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Zs}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}Z_{t,n}S_{t,n,c}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Er}_{n}=\max_{t}\left(\operatorname{abs}\left(R_{t,n}-\sum_{c}\mathrm{Rc}_{n,c}C_{t,n,c}\right)\right)
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Ez}_{n}=\max_{t}\left(\operatorname{abs}\left(Z_{t,n}-\sum_{c}\mathrm{Zs}_{n,c}S_{t,n,c}\right)\right)
+\]
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Magnetic differential equation
+\end_layout
+
+\begin_layout Standard
+The toroidal angle is the Boozer angle plus a periodic function 
+\begin_inset Formula $\nu$
+\end_inset
+
+, which solves a magnetic differential equation with the source 
+\begin_inset Formula 
+\[
+h_{t,n}=\frac{G}{D_{t,n}}-1
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{hc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}y_{t,n}h_{t,n}C_{t,n,c}
+\]
+
+\end_inset
+
+Its solution divides each mode by its frequency along the line: 
+\begin_inset Formula 
+\[
+\nu_{n,c}=\frac{\left(1-\mathrm{zo}_{c}\right)\mathrm{hc}_{n,c}}{\omega_{n,c}+\mathrm{zo}_{c}}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Nr}_{t,n}=\sum_{c}\nu_{n,c}S_{t,n,c}
+\]
+
+\end_inset
+
+The same function follows directly from the field line; the two must agree:
+ 
+\begin_inset Formula 
+\[
+\mathrm{Nd}_{t,n}=\varphi_{t}-\phi_{t,n}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Em}_{n}=\max_{t}\left(\operatorname{abs}\left(\mathrm{Nr}_{t,n}-\mathrm{Nd}_{t,n}\right)\right)
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\mathrm{Sn}_{n}=\max_{t}\left(\operatorname{abs}\left(\mathrm{Nd}_{t,n}\right)\right)
+\]
+
+\end_inset
+
+The solvability condition is that the source has no mean: 
+\begin_inset Formula 
+\[
+\mathrm{Sv}_{n}=\sum_{c}\mathrm{zo}_{c}\mathrm{hc}_{n,c}
+\]
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Parallel current
+\end_layout
+
+\begin_layout Standard
+The parallel current that keeps the pressure-driven current free of divergence
+ solves the same equation with the source from the variation of 
+\begin_inset Formula $B^{-2}$
+\end_inset
+
+: 
+\begin_inset Formula 
+\[
+\mathrm{qc}_{n,c}=\frac{\mathrm{fa}_{c}}{N_{n}}\sum_{t}\frac{y_{t,n}C_{t,n,c}}{b_{t,n}}
+\]
+
+\end_inset
+
+
+\begin_inset Formula 
+\[
+\Lambda_{n,c}=\frac{\left(1-\mathrm{zo}_{c}\right)m_{c}\mathrm{qc}_{n,c}}{\omega_{n,c}+\mathrm{zo}_{c}}
+\]
+
+\end_inset
+
+A source 
+\begin_inset Formula $\cos(5\theta-2\phi)$
+\end_inset
+
+ is resonant where the rotational transform is two fifths: 
+\begin_inset Formula 
+\[
+f_{n}=\frac{1}{5\iota_{n}-2}
+\]
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Result
+\end_layout
+
+\begin_layout Standard
+\begin_inset Float figure
+placement h
+wide false
+sideways false
+status open
+
+\begin_layout Plain Layout
+\align center
+ 
+\begin_inset Graphics
+	filename boozer.png
+	lyxscale 45
+	width 60line%
+
+\end_inset
+
+ 
+\begin_inset Caption Standard
+
+\begin_layout Plain Layout
+Field strength on one surface with straight field lines, its spectrum, and
+ the response to a resonant source.
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_body
+\end_document

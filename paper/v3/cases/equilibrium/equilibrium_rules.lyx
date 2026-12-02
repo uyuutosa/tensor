@@ -1,0 +1,504 @@
+#LyX file created by tex2lyx 2.3
+\lyxformat 544
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+
+\end_preamble
+\use_default_options false
+\maintain_unincluded_children false
+\language english
+\language_package none
+\inputencoding auto
+\fontencoding default
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 0
+\bibtex_command default
+\index_command default
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize default
+\use_geometry false
+\use_package amsmath 2
+\use_package amssymb 0
+\use_package cancel 0
+\use_package esint 1
+\use_package mathdots 0
+\use_package mathtools 0
+\use_package mhchem 0
+\use_package stackrel 0
+\use_package stmaryrd 0
+\use_package undertilde 0
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date false
+\justification true
+\use_refstyle 0
+\use_minted 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle default
+\tracking_changes false
+\output_changes false
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\end_header
+
+\begin_body
+
+\begin_layout Section*
+A free-boundary tokamak equilibrium, written as tensor equations (with operation rules)
+\end_layout
+
+\begin_layout Standard
+The poloidal flux 
+\begin_inset Formula $\psi$
+\end_inset
+
+ solves the Grad–Shafranov equation. We write it with its Green's function: the flux at a grid point 
+\begin_inset Formula $(r,z)$
+\end_inset
+
+ is the sum over the plasma current in the grid cells 
+\begin_inset Formula $(p,q)$
+\end_inset
+
+ and over the poloidal-field coils 
+\begin_inset Formula $c$
+\end_inset
+
+. The grid is the Chebyshev grid 
+\begin_inset Formula $R_{r}\leftarrow\text{grid\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $Z_{z}\leftarrow\text{grid\_z.csv}$
+\end_inset
+
+; the same nodes as sources are 
+\begin_inset Formula $\rho_{p}\leftarrow\text{grid\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\eta_{q}\leftarrow\text{grid\_z.csv}$
+\end_inset
+
+, with quadrature weights 
+\begin_inset Formula $w_{p}\leftarrow\text{weight\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $v_{q}\leftarrow\text{weight\_z.csv}$
+\end_inset
+
+. A variable written under other indices, as 
+\begin_inset Formula $R_{p}$
+\end_inset
+
+, is the same values along other axes. The coils sit at 
+\begin_inset Formula $\mathrm{Rc}_{c}\leftarrow\text{coil\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{Zc}_{c}\leftarrow\text{coil\_z.csv}$
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Paragraph
+Green's functions.
+\end_layout
+
+\begin_layout Standard
+A ring current at 
+\begin_inset Formula $(\rho,\eta)$
+\end_inset
+
+ gives the flux 
+\begin_inset Formula $4\sqrt{R\rho/\mu}\,\bigl((1-\mu/2)K(\mu)-E(\mu)\bigr)$
+\end_inset
+
+ at 
+\begin_inset Formula $(R,Z)$
+\end_inset
+
+, where 
+\begin_inset Formula $\mu$
+\end_inset
+
+ is 
+\begin_inset Formula $4R\rho/\bigl((R+\rho)^{2}+(Z-\eta)^{2}\bigr)$
+\end_inset
+
+. A cell's own flux uses its radius 
+\begin_inset Formula $\sqrt{w_{p}v_{q}/\pi}$
+\end_inset
+
+, which 
+\begin_inset Formula $o$
+\end_inset
+
+ switches on: 
+\begin_inset Formula \[
+\Phi_{r,z,p,q}=\left(R_{r}+\rho_{p}\right)\left(R_{r}+\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+o_{r,z,p,q}=\left[\left(R_{r}-\rho_{p}\right)\left(R_{r}-\rho_{p}\right)+\left(Z_{z}-\eta_{q}\right)\left(Z_{z}-\eta_{q}\right)<0.000001\right]
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\mu_{r,z,p,q}=\frac{4R_{r}\rho_{p}}{\Phi_{r,z,p,q}+o_{r,z,p,q}w_{p}v_{q}/3.141593}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\kappa_{r,z,c}=\frac{4R_{r}\mathrm{Rc}_{c}}{\left(R_{r}+\mathrm{Rc}_{c}\right)\left(R_{r}+\mathrm{Rc}_{c}\right)+\left(Z_{z}-\mathrm{Zc}_{c}\right)\left(Z_{z}-\mathrm{Zc}_{c}\right)}
+\]
+\end_inset
+
+With the complete elliptic integrals 
+\begin_inset Formula $K$
+\end_inset
+
+ and 
+\begin_inset Formula $E$
+\end_inset
+
+ (rules of the tensor library), the flux of a unit ring current is 
+\begin_inset Formula \[
+G_{r,z,p,q}=4\sqrt{\frac{R_{r}\rho_{p}}{\mu_{r,z,p,q}}}\left(\left(1-\frac{\mu_{r,z,p,q}}{2}\right)\operatorname{K}\left(\mu_{r,z,p,q}\right)-\operatorname{E}\left(\mu_{r,z,p,q}\right)\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+H_{r,z,c}=4\sqrt{\frac{R_{r}\mathrm{Rc}_{c}}{\kappa_{r,z,c}}}\left(\left(1-\frac{\kappa_{r,z,c}}{2}\right)\operatorname{K}\left(\kappa_{r,z,c}\right)-\operatorname{E}\left(\kappa_{r,z,c}\right)\right)
+\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Paragraph
+Shape.
+\end_layout
+
+\begin_layout Standard
+The coil currents put the X-point and three boundary points on one flux surface. The points are 
+\begin_inset Formula $\xi_{k}\leftarrow\text{point\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\zeta_{k}\leftarrow\text{point\_z.csv}$
+\end_inset
+
+ (the fourth is the X-point, 
+\begin_inset Formula $\chi_{k}\leftarrow\text{x\_point.csv}$
+\end_inset
+
+ picks it), and the flux there comes from the Chebyshev series of 
+\begin_inset Formula $\psi$
+\end_inset
+
+ on the grid, with modes 
+\begin_inset Formula $m_{a}\leftarrow\text{modes.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $n_{b}\leftarrow\text{modes.csv}$
+\end_inset
+
+ and 
+\begin_inset Formula $h_{a}\leftarrow\text{halves.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $g_{b}\leftarrow\text{halves.csv}$
+\end_inset
+
+: 
+\begin_inset Formula \[
+\theta_{r}=\arccos\frac{R_{r}-3}{1.55}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\vartheta_{z}=\arccos\frac{Z_{z}}{1.6}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\mathrm{Ch}_{a,r}=0.05h_{a}\cos{\left(m_{a}\theta_{r}\right)}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\Lambda_{b,z}=0.05g_{b}\cos{\left(n_{b}\vartheta_{z}\right)}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\phi_{k}=\arccos\frac{\xi_{k}-3}{1.55}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\varphi_{k}=\arccos\frac{\zeta_{k}}{1.6}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+Q_{k,r,z}=\sum_{a,b}\cos{\left(m_{a}\phi_{k}\right)}\mathrm{Ch}_{a,r}\cos{\left(n_{b}\varphi_{k}\right)}\Lambda_{b,z}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+U_{k,r,z}=\sum_{a,b}\frac{m_{a}\sin{\left(m_{a}\phi_{k}\right)}}{1.55\sin{\phi_{k}}}\mathrm{Ch}_{a,r}\cos{\left(n_{b}\varphi_{k}\right)}\Lambda_{b,z}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+V_{k,r,z}=\sum_{a,b}\cos{\left(m_{a}\phi_{k}\right)}\mathrm{Ch}_{a,r}\frac{n_{b}\sin{\left(n_{b}\varphi_{k}\right)}}{1.6\sin{\varphi_{k}}}\Lambda_{b,z}
+\]
+\end_inset
+
+The conditions are 
+\begin_inset Formula $\psi(\text{point }k)-\psi(\text{X-point})$
+\end_inset
+
+ for the boundary points and 
+\begin_inset Formula $\partial\psi/\partial R$
+\end_inset
+
+, 
+\begin_inset Formula $\partial\psi/\partial Z$
+\end_inset
+
+ at the X-point, chosen by 
+\begin_inset Formula $\Sigma_{e,k}\leftarrow\text{select\_psi.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\tau_{e,k}\leftarrow\text{select\_dr.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\upsilon_{e,k}\leftarrow\text{select\_dz.csv}$
+\end_inset
+
+: 
+\begin_inset Formula \[
+L_{e,r,z}=\sum_{k}\left(\Sigma_{e,k}Q_{k,r,z}+\tau_{e,k}U_{k,r,z}+\upsilon_{e,k}V_{k,r,z}\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+M_{e,c}=\sum_{r,z}L_{e,r,z}H_{r,z,c}
+\]
+\end_inset
+
+The coil currents solve the regularised least-squares problem; 
+\begin_inset Formula $\delta$
+\end_inset
+
+ is the Kronecker delta: 
+\begin_inset Formula \[
+N_{c,d}=\sum_{e}M_{e,c}M_{e,d}+0.0001\delta_{c,d}
+\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Paragraph
+Plasma.
+\end_layout
+
+\begin_layout Standard
+The plasma carries 
+\begin_inset Formula $0.0833333$
+\end_inset
+
+ (in units of one toroidal-field coil current), with the profile 
+\begin_inset Formula $\left(0.3R/3+0.7\cdot3/R\right)\left(1-\hat{\psi}\right)^{3/2}$
+\end_inset
+
+ inside the separatrix. The magnetic axis is searched in 
+\begin_inset Formula \[
+W_{r,z}=\left[Z_{z}>-0.8\right]\left[Z_{z}<1\right]\left[R_{r}>1.8\right]\left[R_{r}<4.2\right]
+\]
+\end_inset
+
+and the X-point is at height 
+\begin_inset Formula \[
+x=\sum_{k}\chi_{k}\zeta_{k}
+\]
+\end_inset
+
+We start from all the current in one cell, 
+\begin_inset Formula $I_{p,q}\leftarrow\text{start.csv}$
+\end_inset
+
+, and iterate: 
+\end_layout
+
+\begin_layout Enumerate
+For 
+\begin_inset Formula $t=1,\ldots,150$
+\end_inset
+
+:
+\end_layout
+
+\begin_deeper
+\begin_layout Standard
+
+\begin_inset Formula \[
+F_{r,z}=\sum_{p,q}G_{r,z,p,q}I_{p,q}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\Xi_{e}=-\sum_{r,z}L_{e,r,z}F_{r,z}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+y_{d}=\sum_{e}M_{e,d}\Xi_{e}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+J_{c}=\operatorname{solve}\left(N_{c,d},y_{d}\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\psi_{r,z}=F_{r,z}+\sum_{c}H_{r,z,c}J_{c}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\lambda=\max_{r,z}\left(\psi_{r,z}-1000\left(1-W_{r,z}\right)\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\nu=\sum_{k,r,z}\chi_{k}Q_{k,r,z}\psi_{r,z}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+s_{r,z}=\frac{\psi_{r,z}-\lambda}{\nu-\lambda}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\Theta_{r,z}=W_{r,z}\left[s_{r,z}\ge0\right]\left[s_{r,z}<1\right]\left[Z_{z}>x\right]\left(1-s_{r,z}\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+E_{p,q}=w_{p}v_{q}\left(\frac{0.3R_{p}}{3}+\frac{0.7\cdot3}{R_{p}}\right)\Theta_{p,q}\sqrt{\Theta_{p,q}}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+I_{p,q}\leftarrow0.7I_{p,q}+0.3\cdot0.0833333\frac{E_{p,q}}{\sum_{p,q}E_{p,q}}
+\]
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\begin_layout Standard
+
+\begin_inset Formula $J_{c}$
+\end_inset
+
+ are the coil currents, 
+\begin_inset Formula $\lambda$
+\end_inset
+
+ and 
+\begin_inset Formula $\nu$
+\end_inset
+
+ the flux at the magnetic axis and on the separatrix.
+\end_layout
+
+\begin_layout Standard
+\align center
+
+\begin_inset Graphics 
+	filename equilibrium.png
+	width 80line%
+
+\end_inset
+
+ 
+\end_layout
+
+\end_body
+\end_document

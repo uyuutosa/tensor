@@ -1,0 +1,288 @@
+#LyX file created by tex2lyx 2.3
+\lyxformat 544
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+
+\end_preamble
+\use_default_options false
+\maintain_unincluded_children false
+\language english
+\language_package none
+\inputencoding auto
+\fontencoding default
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 0
+\bibtex_command default
+\index_command default
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize default
+\use_geometry false
+\use_package amsmath 1
+\use_package amssymb 0
+\use_package cancel 0
+\use_package esint 1
+\use_package mathdots 0
+\use_package mathtools 0
+\use_package mhchem 0
+\use_package stackrel 0
+\use_package stmaryrd 0
+\use_package undertilde 0
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date false
+\justification true
+\use_refstyle 0
+\use_minted 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle default
+\tracking_changes false
+\output_changes false
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\end_header
+
+\begin_body
+
+\begin_layout Section*
+Field lines of a torus by Biot–Savart and an 8th-order Runge–Kutta
+\end_layout
+
+\begin_layout Standard
+The coils are straight segments from 
+\begin_inset Formula $P_{q,i}\leftarrow\text{coil\_start.csv}$
+\end_inset
+
+ to 
+\begin_inset Formula $E_{q,j}\leftarrow\text{coil\_end.csv}$
+\end_inset
+
+ and squared lengths 
+\begin_inset Formula $\ell_{q}\leftarrow\text{coil\_length2.csv}$
+\end_inset
+
+: twelve rectangular toroidal-field coils (a square-section donut), a plasma current ring and twelve ELM coils in two rows. The coils carry the base currents 
+\begin_inset Formula $J_{q}\leftarrow\text{coil\_current\_base.csv}$
+\end_inset
+
+ plus the ELM pattern 
+\begin_inset Formula $M_{q}\leftarrow\text{coil\_current\_elm.csv}$
+\end_inset
+
+ at strength 
+\begin_inset Formula $\kappa\leftarrow0$
+\end_inset
+
+: 
+\begin_inset Formula \[
+I_{q}=J_{q}+\kappa M_{q}
+\]
+\end_inset
+
+The field lines start at 
+\begin_inset Formula $x_{n,l}\leftarrow\text{starts.csv}$
+\end_inset
+
+. The tableau of Dormand and Prince (DOP853) is 
+\begin_inset Formula $a_{s,m}\leftarrow\text{butcher\_a.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $b_{m}\leftarrow\text{butcher\_b.csv}$
+\end_inset
+
+. 
+\begin_inset Formula $\varepsilon_{l,i,j}\leftarrow\text{levi\_civita.csv}$
+\end_inset
+
+ is the Levi-Civita symbol, a variable written under other indices, as 
+\begin_inset Formula $x_{n,i}$
+\end_inset
+
+, is the same values along other axes, 
+\begin_inset Formula $\omega_{l,i}\leftarrow\text{omega.csv}$
+\end_inset
+
+ and 
+\begin_inset Formula $\lambda_{l}\leftarrow\text{lam.csv}$
+\end_inset
+
+ pick out the toroidal direction. We step in the toroidal angle with 
+\begin_inset Formula $h\leftarrow0.1308996938995747$
+\end_inset
+
+ (
+\begin_inset Formula $2\pi/48$
+\end_inset
+
+) and start from 
+\begin_inset Formula $K_{n,m,l}\leftarrow0$
+\end_inset
+
+. 
+\end_layout
+
+\begin_layout Enumerate
+For 
+\begin_inset Formula $t=1,\ldots,14400$
+\end_inset
+
+: 
+\end_layout
+
+\begin_deeper
+\begin_layout Enumerate
+For each stage 
+\begin_inset Formula $s=1,\ldots,12$
+\end_inset
+
+:
+\end_layout
+
+\begin_deeper
+\begin_layout Standard
+
+\begin_inset Formula \[
+Y_{n,l}=x_{n,l}+h\sum_{m}a_{s,m}K_{n,m,l}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+u_{n,q,i}=Y_{n,i}-P_{q,i}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+w_{n,q,j}=Y_{n,j}-E_{q,j}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\alpha_{n,q}=\sqrt{\sum_{i}u_{n,q,i}u_{n,q,i}}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\beta_{n,q}=\sqrt{\sum_{j}w_{n,q,j}w_{n,q,j}}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\gamma_{n,q}=\frac{1}{2}\left(\alpha_{n,q}\alpha_{n,q}+\beta_{n,q}\beta_{n,q}-\ell_{q}\right)
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+B_{n,l}=\sum_{q,i,j}\varepsilon_{l,i,j}u_{n,q,i}w_{n,q,j}\frac{I_{q}\left(\alpha_{n,q}+\beta_{n,q}\right)}{\alpha_{n,q}\beta_{n,q}\left(\alpha_{n,q}\beta_{n,q}+\gamma_{n,q}\right)}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+G_{n}=\sum_{l,i}\omega_{l,i}B_{n,l}Y_{n,i}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+\rho_{n}=\sum_{l}\lambda_{l}Y_{n,l}Y_{n,l}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+K_{n,s,l}\leftarrow\frac{\rho_{n}B_{n,l}}{G_{n}}
+\]
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\end_deeper
+\begin_deeper
+\begin_layout Standard
+Take the step and record the field lines:
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[
+x_{n,l}\leftarrow x_{n,l}+h\sum_{m}b_{m}K_{n,m,l}
+\]
+\end_inset
+
+
+\begin_inset Formula \[
+x_{n,l}\rightarrow\text{orbit.csv}
+\]
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\begin_layout Standard
+Every 48th step crosses 
+\begin_inset Formula $\varphi$
+\end_inset
+
+ = 0, so the recorded points give the Poincaré section directly:
+\end_layout
+
+\begin_layout Standard
+\align center
+
+\begin_inset Graphics 
+	filename poincare.png
+	width 75line%
+
+\end_inset
+
+ 
+\end_layout
+
+\end_body
+\end_document
