@@ -96,6 +96,21 @@ jobs:
           grep -qx 'c = 0.540303' <<<"$out"
           test "$(wc -l < lyx-export/fixtures/program/trajectory.csv)" -eq 11
           echo "OK: nested iterations ran and match numpy"
+          # The same document with the built-in Kronecker delta: \delta_{j,l}
+          # is no longer read from identity2.csv, and the run is the same.
+          mv lyx-export/fixtures/program/trajectory.csv "$RUNNER_TEMP/traj_loaded.csv"
+          sed 's/\$\\delta_{j,l}\\leftarrow\\text{identity2.csv}\$/$\\delta_{j,l}$/' \
+            lyx-export/fixtures/program/runge_kutta_oscillator.lyx > lyx-export/fixtures/program/rk_delta.lyx
+          ! grep -q identity2 lyx-export/fixtures/program/rk_delta.lyx
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/rk_delta.lyx \
+            --program --output "$RUNNER_TEMP/rkd.cpp"
+          grep -q 'tp::eye<double, "j", "l">' "$RUNNER_TEMP/rkd.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rkd.cpp" -o "$RUNNER_TEMP/rkd"
+          (cd lyx-export/fixtures/program && "$RUNNER_TEMP/rkd" "$RUNNER_TEMP/rkdout")
+          cmp lyx-export/fixtures/program/trajectory.csv "$RUNNER_TEMP/traj_loaded.csv"
+          for f in x Z; do cmp "$RUNNER_TEMP/rk4out/$f.csv" "$RUNNER_TEMP/rkdout/$f.csv"; done
+          rm lyx-export/fixtures/program/rk_delta.lyx lyx-export/fixtures/program/trajectory.csv
+          echo "OK: the built-in Kronecker delta gives the same run"
 
       - name: Run an independent index in parts (\forall n)
         shell: bash

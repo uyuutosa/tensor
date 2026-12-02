@@ -189,3 +189,26 @@ TEST_CASE("program: relabel renames axes by position and records their extents")
     auto clash = [&] { return tp::relabel<double, "e", "d">(other, m, "doc.lyx:5"); };
     CHECK_THROWS_AS(clash(), std::runtime_error);
 }
+
+TEST_CASE("program: eye is the Kronecker delta of two labels and takes a trace") {
+    tp::Extents ext;
+    auto m = tp::load_csv<double, "k", "p">(ext, write_temp("eye.csv", "1,2,3\n4,5,6\n7,8,9\n"), "doc.lyx:1");
+    auto d = tp::eye<double, "p", "q">(ext, "doc.lyx:2");
+    CHECK(ext.at("q", "doc.lyx:3") == 3);  // q takes the extent of p
+    auto dd = d.to_dynamic();
+    CHECK(dd[0] == 1.0);
+    CHECK(dd[1] == 0.0);
+    CHECK(dd[4] == 1.0);
+    // T = sum_{k,p} delta_{p,k} M_{k,p}: the trace, which a rename cannot write.
+    auto dk = tp::eye<double, "p", "k">(ext, "doc.lyx:4");
+    auto t = R"(T=\sum_{k,p}\mathrm{dl}_{p,k}M_{k,p})"_tex(bind<"dl">(dk), bind<"M">(m));
+    CHECK(t.to_dynamic()[0] == doctest::Approx(15.0));
+    tp::Extents none;
+    auto unknown = [&] { return tp::eye<double, "a", "b">(none, "doc.lyx:5"); };
+    CHECK_THROWS_AS(unknown(), std::runtime_error);
+    tp::Extents two;
+    two.record("a", 2, "doc.lyx:6");
+    two.record("b", 3, "doc.lyx:7");
+    auto clash = [&] { return tp::eye<double, "a", "b">(two, "doc.lyx:8"); };
+    CHECK_THROWS_AS(clash(), std::runtime_error);
+}

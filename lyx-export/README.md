@@ -64,6 +64,7 @@ algorithm, in math insets next to the equations:
 | `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
 | `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
 | `R_{p}` after `R_{r} \leftarrow \ldots` | the same values along an axis named `p` (axes renamed by position) |
+| `\delta_{p,k}` (when the document does not define `\delta`) | the Kronecker delta: 1 where the indices are equal, 0 elsewhere; no identity matrix is read |
 | `\forall n` | `n` is independent: no step combines different `n` (checked); the steps run once per part of `n`, in threads, and the parts are joined |
 
 Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` and `\sum_{i}`:
@@ -98,6 +99,14 @@ different number of indices is an error at its line. Writing the indices of the
 declaration in another order (`M_{c,e}`) still names the same axes, as everywhere
 in named-tensor notation. No Kronecker delta is needed for a rename.
 
+A rename cannot set two axes of one tensor equal, so a trace still needs a
+Kronecker delta: `\mathrm{Tr}_{n} = \sum_{p,k} \delta_{p,k} R_{n,k,p}`. When the
+document does not define `\delta` itself, `\delta_{p,k}` is built in: the program
+makes the identity matrix on `p` and `k` before the first statement that uses
+it (`tex::program::eye`). The two labels share one extent; if only one of them
+has an extent yet, the other gets it, and if neither has, the run stops at the
+line. A document that loads `\delta` from a file keeps its own.
+
 An iteration's body can also be marked by indentation, the way an algorithm is
 written: put the iteration in a list item (`Enumerate`) and its statements in
 deeper paragraphs; iterations nest. Inside `s = 1, \ldots, 12`, the index `s`
@@ -131,7 +140,7 @@ with numpy.
 [`fixtures/program/oscillators_independent.lyx`](./fixtures/program/oscillators_independent.lyx)
 runs seven oscillators declared independent; CI checks that one part and three
 parts give the same files.
-The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`, `relabel`, `Split`) is
+The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`, `relabel`, `eye`, `Split`) is
 [`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
 
 ## Use it as a LyX plugin (recommended)

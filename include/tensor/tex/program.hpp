@@ -9,6 +9,7 @@
 //   fill      — make a tensor of one value, taking extents from the record;
 //   report    — print a scalar, or write a tensor to CSV and print its shape;
 //   relabel   — the same values under other axis labels (by position);
+//   eye       — the Kronecker delta of two labels (an identity matrix);
 //   Split     — run the steps once per part of an independent index, in threads.
 //
 // Axis extents are recorded by label: the first file that uses a label fixes
@@ -67,6 +68,8 @@ public:
         }
         return it->second;
     }
+
+    [[nodiscard]] bool has(std::string_view label) const { return m_.find(label) != m_.end(); }
 
     // A copy with the extent of one label replaced (a part of an independent index).
     [[nodiscard]] Extents with(std::string_view label, std::size_t n) const {
@@ -218,6 +221,25 @@ template <class T, core::FixedString... Out, class Src>
         if ((flat / st[ax]) % axes[ax].extent == at) values.push_back(d[flat]);
     }
     return core::TypedTensor<T, Out...>(extents, std::move(values));
+}
+
+// The Kronecker delta of two labels: 1 where the two indices are equal, 0
+// elsewhere (a paper writing \delta_{p,k} without loading it). The two labels
+// must have one extent; if only one of them has an extent yet, the other gets it.
+template <class T, core::FixedString A, core::FixedString B>
+[[nodiscard]] core::TypedTensor<T, A, B> eye(Extents& ext, std::string_view where) {
+    std::string_view a = A.view(), b = B.view();
+    if (!ext.has(a) && !ext.has(b)) {
+        throw std::runtime_error(std::string(where) + ": the extents of '" + std::string(a) + "' and '" +
+                                 std::string(b) + "' are unknown, so \\delta_{" + std::string(a) + "," +
+                                 std::string(b) + "} has no size (no data file uses either yet)");
+    }
+    std::size_t const n = ext.has(a) ? ext.at(a, where) : ext.at(b, where);
+    ext.record(a, n, where);
+    ext.record(b, n, where);
+    std::vector<T> values(n * n, T(0));
+    for (std::size_t i = 0; i < n; ++i) values[i * n + i] = T(1);
+    return core::TypedTensor<T, A, B>(std::array<std::size_t, 2>{n, n}, std::move(values));
 }
 
 // The same values with the axes renamed by position: the k-th label of `src`
