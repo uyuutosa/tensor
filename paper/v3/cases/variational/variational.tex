@@ -1,0 +1,100 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[a4paper,margin=22mm]{geometry}
+\date{}
+\begin{document}
+\title{Magnetic equilibrium by minimising the energy, in two and three dimensions}
+\maketitle
+\begin{abstract}
+An ideal plasma at rest minimises its magnetic energy minus its pressure volume while the flux through every surface is kept. The shape of the surfaces is expanded in Fourier modes and the energy is minimised directly, without a symmetry direction. The document is compiled, the indices are checked, and the figure is drawn from its results. The same equations run an axisymmetric case with an exact solution and a stellarator; only the data differ.
+\end{abstract}
+\section{Data}
+The points $q$ of the plasma have the angles $\theta_{q}\leftarrow\text{theta.csv}$, $\zeta_{q}\leftarrow\text{zeta.csv}$ and weights $w_{q}\leftarrow\text{weight.csv}$. On each surface the slope of the toroidal flux $\psi_{q}\leftarrow\text{flux.csv}$, the rotational transform $\iota_{q}\leftarrow\text{iota.csv}$ and the pressure $p_{q}\leftarrow\text{pressure.csv}$ are given. Each unknown $k$ has the mode numbers $m_{k}\leftarrow\text{mode\_m.csv}$, $n_{k}\leftarrow\text{mode\_n.csv}$, the radial function $G_{k,q}\leftarrow\text{radial.csv}$ with its slope $H_{k,q}\leftarrow\text{radial\_slope.csv}$, and belongs to $R$, to $Z$, to the stream function or to the rotational transform: $r_{k}\leftarrow\text{is\_r.csv}$, $z_{k}\leftarrow\text{is\_z.csv}$, $\ell_{k}\leftarrow\text{is\_lambda.csv}$, $\kappa_{k}\leftarrow\text{is\_iota.csv}$. The fixed edge has the modes $\mathrm{me}_{b}\leftarrow\text{edge\_m.csv}$, $\mathrm{ne}_{b}\leftarrow\text{edge\_n.csv}$ with the amplitudes $\mathrm{re}_{b}\leftarrow\text{edge\_r.csv}$, $\mathrm{ze}_{b}\leftarrow\text{edge\_z.csv}$, continued inward by $\mathrm{Ge}_{b,q}\leftarrow\text{edge\_radial.csv}$, $\mathrm{He}_{b,q}\leftarrow\text{edge\_slope.csv}$. The unit vectors are $\mathrm{er}_{c}\leftarrow\text{er.csv}$, $\mathrm{ez}_{c}\leftarrow\text{ez.csv}$, $\mathrm{ep}_{c}\leftarrow\text{ep.csv}$. We start from $u_{k}\leftarrow0$ at rest, $v_{k}\leftarrow0$, $\eta\leftarrow0$, with the damping $\mu\leftarrow1$, and the conjugate gradient from $s_{k}\leftarrow0$, $d_{k}\leftarrow0$, $\beta\leftarrow0$; $\epsilon\leftarrow0.000000000000000000000000000001$ keeps the divisions finite.
+\section{Basis}
+\[\alpha_{k,q}=m_{k}\theta_{q}-n_{k}\zeta_{q}\]
+\[C_{k,q}=\cos\alpha_{k,q}\]
+\[S_{k,q}=\sin\alpha_{k,q}\]
+\[E_{k,q}=G_{k,q}\left(r_{k}C_{k,q}+\left(1-r_{k}\right)S_{k,q}\right)\]
+\[\mathrm{Er}_{k,q}=H_{k,q}\left(r_{k}C_{k,q}+\left(1-r_{k}\right)S_{k,q}\right)\]
+\[\mathrm{Et}_{k,q}=m_{k}G_{k,q}\left(\left(1-r_{k}\right)C_{k,q}-r_{k}S_{k,q}\right)\]
+\[\mathrm{Ez}_{k,q}=n_{k}G_{k,q}\left(r_{k}S_{k,q}-\left(1-r_{k}\right)C_{k,q}\right)-\kappa_{k}G_{k,q}\]
+\[\phi_{b,q}=\mathrm{me}_{b}\theta_{q}-\mathrm{ne}_{b}\zeta_{q}\]
+\[\mathrm{Re}_{q}=\sum_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\[\mathrm{Rer}_{q}=\sum_{b}\mathrm{re}_{b}\mathrm{He}_{b,q}\cos\phi_{b,q}\]
+\[\mathrm{Ret}_{q}=-\sum_{b}\mathrm{me}_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\[\mathrm{Rez}_{q}=\sum_{b}\mathrm{ne}_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\[\mathrm{Ze}_{q}=\sum_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\[\mathrm{Zer}_{q}=\sum_{b}\mathrm{ze}_{b}\mathrm{He}_{b,q}\sin\phi_{b,q}\]
+\[\mathrm{Zet}_{q}=\sum_{b}\mathrm{me}_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\[\mathrm{Zez}_{q}=-\sum_{b}\mathrm{ne}_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\section{Minimisation}
+The surfaces are $R$ and $Z$ of $\rho,\theta,\zeta$. With the Jacobian $J$ and the vector $N$, the field is $N/J$, and the energy is $\sum w\left(N^{2}/2J-pJ\right)$.
+\begin{enumerate}
+\item For $t=1,\ldots,240$:
+
+Shape of the surfaces and its slopes:
+\[R_{q}=\mathrm{Re}_{q}+\sum_{k}r_{k}u_{k}E_{k,q}\]
+\[\mathrm{Rr}_{q}=\mathrm{Rer}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Er}_{k,q}\]
+\[\mathrm{Rt}_{q}=\mathrm{Ret}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Et}_{k,q}\]
+\[\mathrm{Rz}_{q}=\mathrm{Rez}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Ez}_{k,q}\]
+\[Z_{q}=\mathrm{Ze}_{q}+\sum_{k}z_{k}u_{k}E_{k,q}\]
+\[\mathrm{Zr}_{q}=\mathrm{Zer}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Er}_{k,q}\]
+\[\mathrm{Zt}_{q}=\mathrm{Zet}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Et}_{k,q}\]
+\[\mathrm{Zz}_{q}=\mathrm{Zez}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Ez}_{k,q}\]
+The field components, the Jacobian and the two tangent vectors:
+\[a_{q}=\psi_{q}\left(\iota_{q}-\sum_{k}\ell_{k}u_{k}\mathrm{Ez}_{k,q}\right)\]
+\[h_{q}=\psi_{q}\left(1+\sum_{k}\ell_{k}u_{k}\mathrm{Et}_{k,q}\right)\]
+\[D_{q}=\mathrm{Rr}_{q}\mathrm{Zt}_{q}-\mathrm{Rt}_{q}\mathrm{Zr}_{q}\]
+\[J_{q}=R_{q}D_{q}\]
+\[\mathrm{Tt}_{q,c}=\mathrm{Rt}_{q}\mathrm{er}_{c}+\mathrm{Zt}_{q}\mathrm{ez}_{c}\]
+\[\mathrm{Tz}_{q,c}=\mathrm{Rz}_{q}\mathrm{er}_{c}+\mathrm{Zz}_{q}\mathrm{ez}_{c}+R_{q}\mathrm{ep}_{c}\]
+\[N_{q,c}=a_{q}\mathrm{Tt}_{q,c}+h_{q}\mathrm{Tz}_{q,c}\]
+\[P_{q}=p_{q}+\frac{1}{2J_{q}J_{q}}\sum_{c}N_{q,c}N_{q,c}\]
+\[W=\sum_{q}w_{q}J_{q}\left(P_{q}-2p_{q}\right)\]
+\[W\rightarrow\text{energy.csv}\]
+\[R_{q}\rightarrow\text{shape\_r.csv}\]
+\[Z_{q}\rightarrow\text{shape\_z.csv}\]
+Their change with each unknown, and the gradient of the energy (a force, with the total pressure $P$):
+\[V_{k,q}=r_{k}\left(D_{q}E_{k,q}+R_{q}\left(\mathrm{Er}_{k,q}\mathrm{Zt}_{q}-\mathrm{Et}_{k,q}\mathrm{Zr}_{q}\right)\right)\]
+\[Q_{k,q}=V_{k,q}+z_{k}R_{q}\left(\mathrm{Rr}_{q}\mathrm{Et}_{k,q}-\mathrm{Rt}_{q}\mathrm{Er}_{k,q}\right)\]
+\[\mathrm{Dk}_{k,c}=r_{k}\mathrm{er}_{c}+z_{k}\mathrm{ez}_{c}\]
+\[\mathrm{Na}_{k,q,c}=\mathrm{Dk}_{k,c}\left(a_{q}\mathrm{Et}_{k,q}+h_{q}\mathrm{Ez}_{k,q}\right)+r_{k}h_{q}E_{k,q}\mathrm{ep}_{c}\]
+\[\mathrm{Nb}_{k,q,c}=\ell_{k}\psi_{q}\left(\mathrm{Et}_{k,q}\mathrm{Tz}_{q,c}-\mathrm{Ez}_{k,q}\mathrm{Tt}_{q,c}\right)\]
+\[M_{k,q,c}=\mathrm{Na}_{k,q,c}+\mathrm{Nb}_{k,q,c}\]
+\[g_{k}=\sum_{q,c}\frac{w_{q}}{J_{q}}N_{q,c}M_{k,q,c}-\sum_{q}w_{q}P_{q}Q_{k,q}\]
+The curvature of the energy is the square of
+\[A_{k,q,c}=\sqrt{\frac{w_{q}}{J_{q}}}\left(M_{k,q,c}-\frac{N_{q,c}Q_{k,q}}{J_{q}}\right)\]
+\[y_{k}=\sum_{q,c}A_{k,q,c}A_{k,q,c}\]
+Each step carries on a part $\eta$ of the last one, which speeds up the slow directions; $\eta$ grows to 0.8:
+\[v_{k}\leftarrow\eta v_{k}\]
+\[u_{k}\leftarrow u_{k}+v_{k}\]
+The matrix of the step is $A A^{T}$ plus $\mu$ times its diagonal $y$; the step against the force $-g$ is found by conjugate gradients:
+\[s_{k}\leftarrow-g_{k}\]
+\[d_{k}\leftarrow\frac{s_{k}}{y_{k}}\]
+\[\beta\leftarrow\sum_{k}s_{k}d_{k}\]
+
+\begin{enumerate}
+\item For $i=1,\ldots,40$:
+
+\[Y_{q,c}=\sum_{k}A_{k,q,c}d_{k}\]
+\[f_{k}=\sum_{q,c}A_{k,q,c}Y_{q,c}+\mu y_{k}d_{k}\]
+\[\gamma=\frac{\beta}{\sum_{k}d_{k}f_{k}+\epsilon}\]
+\[u_{k}\leftarrow u_{k}+\gamma d_{k}\]
+\[v_{k}\leftarrow v_{k}+\gamma d_{k}\]
+\[s_{k}\leftarrow s_{k}-\gamma f_{k}\]
+\[\sigma=\sum_{k}\frac{s_{k}s_{k}}{y_{k}}\]
+\[d_{k}\leftarrow\frac{s_{k}}{y_{k}}+\frac{\sigma}{\beta+\epsilon}d_{k}\]
+\[\beta\leftarrow\sigma\]
+\end{enumerate}
+
+\[\mu\leftarrow0.8\mu+0.0002\]
+\[\eta\leftarrow0.95\eta+0.04\]
+\end{enumerate}
+\section{Result}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{variational.png}
+\caption{Top left and middle: an axisymmetric equilibrium with an exact solution (Solov'ev), and the error when unknowns are added. Top right: the same paper with the data of a stellarator with a rotating elliptic section, five periods and no net current, without and with pressure; the rotational transform is an unknown. Bottom left: without pressure it approaches 0.5, the value for large aspect ratio. Bottom middle: pressure moves the magnetic axis outward; the line is the result for small pressure and large aspect ratio. Bottom right: the force that remains when the result is put into the equation of force balance on another grid, and the same for a wrong pressure.}
+\end{figure}
+\end{document}
