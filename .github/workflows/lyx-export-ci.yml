@@ -197,6 +197,29 @@ jobs:
           test -z "$(git status --porcelain -- $d)"
           echo "OK: the harness reports, runs and verifies"
 
+      - name: Build the repair tasks and grade a broken and a repaired document
+        shell: bash
+        run: |
+          set -euo pipefail
+          # harness/tasks.py makes a task (a document with one wrong formula)
+          # without its oracle, grades a candidate with the oracle, and says
+          # which formulas differ from the base document. Every task in the
+          # set must build; three of them are probed (a refused rename, a
+          # forgotten index the compiler rejects, a sign only the oracle sees).
+          t="python3 harness/tasks.py"
+          for id in $($t list | python3 -c "import json,sys; print(' '.join(x['id'] for x in json.load(sys.stdin)['tasks']))"); do
+            $t make "$id" --out "$RUNNER_TEMP/tasks/$id" > /dev/null
+          done
+          w="$RUNNER_TEMP/tasks/softmax-sign"
+          test -f "$w/TASK.md" && test ! -e "$w/softmax_regression.json"
+          $t grade softmax-sign "$w/softmax_regression.lyx" | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['differs_from_base'] == ['f10'], r"
+          python3 harness/sch.py edit "$w/softmax_regression.lyx" --id f10 \
+            --body 'W_{f,c}\leftarrow W_{f,c}-\frac{\eta}{N}\sum_{n}X_{n,f}\left(p_{n,c}-Y_{n,c}\right)' --out "$w/fixed.lyx" > /dev/null
+          $t grade softmax-sign "$w/fixed.lyx" | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['passed'] and r['restores_base'], r"
+          $t probe --only rename-typo gram-free-index softmax-sign | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['translate', 'compile', 'oracle'], r['summary']"
+          test -z "$(git status --porcelain -- lyx-export/fixtures paper)"
+          echo "OK: the tasks build, grade and probe"
+
       - name: Run an independent index in parts (\forall n)
         shell: bash
         run: |

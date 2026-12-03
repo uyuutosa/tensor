@@ -6,9 +6,9 @@ language model calling tools — the operations it needs to inspect, change,
 check, run and verify a document. Every answer is one JSON object, not
 compiler text.
 
-Status: first version (2026-12-03). It is the base for comparing how well
+Status: first version (2026-12-03); repair tasks added 2026-12-04. It is the base for comparing how well
 language models repair scientific documents with and without index-checked
-equations; that comparison is not built yet (see *Not yet*).
+equations; that comparison is not built yet (see *Not yet*), but its task set is.
 
 ## Run the commands
 
@@ -72,20 +72,89 @@ candidate to edit.
 ```
 
 `scalars` compares printed scalars within `atol + rtol·|value|`; `files` bounds a
-statistic of a result file (`<stat>_le` or `<stat>_ge`). `oracles/` holds one
-per fixture and two for the case studies (iris; the Ricci tensor with charge,
-whose trace must vanish while its components do not); all eight pass with the
-current code. `source` says where the expected value comes from.
+statistic of a result file (`<stat>_le` or `<stat>_ge`), or compares a small
+file (at most 256 numbers; `run` reports their values) point by point with
+`values` and `atol`/`rtol`. `oracles/` holds one per fixture and two for the
+case studies (iris; the Ricci tensor with charge, compared with the exact
+Reissner–Nordström components); all eight pass with the current code. `source`
+says where the expected value comes from.
+
+An oracle that checks too little passes wrong documents. The repair tasks below
+found two such oracles, and both were strengthened (2026-12-04):
+
+- The oscillator's `c = cos 1` cannot tell which way the oscillator turns,
+  since cos is even. The oracle now also checks that the second coordinate
+  reaches −sin 1.
+- The Ricci tensor's trace and square did not change when the product of
+  Christoffel symbols had the wrong sign, although the components changed
+  tenfold: that term is built from a null vector. The oracle now compares all
+  128 components with the exact solution.
+
+## Make and grade repair tasks
+
+`tasks.py` builds repair tasks from the documents that pass their oracles. A
+task is a base document with one formula replaced by a wrong one; the task set
+is [`tasks/tasks.json`](tasks/tasks.json).
+
+```bash
+python3 harness/tasks.py list
+python3 harness/tasks.py make softmax-sign --out /tmp/task      # the broken document, its data, TASK.md
+python3 harness/tasks.py grade softmax-sign /tmp/task/softmax_regression.lyx
+python3 harness/tasks.py probe --out harness/tasks/results/probe.json
+```
+
+`make` writes the broken document, the data files it reads and a statement of
+what the document is meant to compute; it writes neither the oracle nor the
+right formula. `grade` runs a candidate, verifies it with the task's oracle and
+lists the formulas that differ from the base document (`restores_base` is true
+when none do). `probe` records, for every task, what catches the error.
+
+### What catches each error
+
+The set has 21 tasks on 7 documents. `probe` on 2026-12-04
+([`tasks/results/probe.json`](tasks/results/probe.json)):
+
+| Caught by | Tasks | Kinds of error |
+| --- | --- | --- |
+| the translator, before compiling | 4 | an index of another kind (3), an index of the wrong height (1) |
+| the compiler (`-fsyntax-only`) | 3 | an index missing on one side (C3, 2), a subscript that does not match the variable (C6, 1) |
+| the oracle only | 14 | signs (6), numerals and loop counts (4), a dropped factor or term (2), a dropped or misplaced sum (2) |
+| nothing | 0 | |
+
+All seven errors caught before running were reported at the formula that holds
+them. Of the four the translator refuses, the old unchecked renames
+(`--implicit-renames`) compile two that then fail at run time, one that runs
+and fails the oracle, and one that does not compile.
+
+A sum over the wrong index can pass the type: `\sum_{n}\exp z_{n,c}` in the
+denominator of a softmax over classes is well-formed, and only the oracle
+finds it.
+
+### Not repair tasks
+
+`tasks.json` also lists, under `excluded`, five edits that change no result:
+
+- **Indices in another order.** With `A_{l,j}` declared, the program reads
+  `A_{j,l}` as `A` itself: a use with the declared indices in another order is
+  matched by name, not renamed by position. Four edits of this form computed
+  exactly what their base documents compute. Read as ordinary notation, each
+  would be a transpose; the program and a reader disagree, and no check
+  reports it.
+- **A term that vanishes for the input.** In the Ricci document the derivative
+  of the contracted Christoffel symbol is below 5e-11 (det g = −1 in
+  Kerr–Schild coordinates), so its sign cannot be seen in any result.
 
 ## Not yet
 
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **The comparison.** The task set (documents with injected errors), the baseline
-  conditions (named-axis Python with the same oracles) and the model loop are the
-  next steps. The harness reports compile and run seconds; token counts belong
-  to the loop.
+- **The comparison.** The baseline conditions (named-axis Python with the same
+  oracles) and the model loop are the next steps. The harness reports compile
+  and run seconds; token counts belong to the loop.
+- **Errors in where a statement sits.** A statement inside the wrong loop is a
+  likely error, but `edit` replaces a formula's text and cannot move it; no task
+  covers it yet.
 - **Oracles for the other case studies** need their check scripts
   (`paper/v3/cases/*/check.py`) wrapped as oracles.
 

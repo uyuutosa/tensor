@@ -1,0 +1,442 @@
+{
+ "ok": true,
+ "tasks": 21,
+ "summary": {
+  "translate": [
+   "softmax-index",
+   "rename-typo",
+   "einstein-height",
+   "equilibrium-kind"
+  ],
+  "oracle": [
+   "softmax-sign",
+   "softmax-numeral",
+   "softmax-normaliser",
+   "softmax-iterations",
+   "rk4-step-factor",
+   "rk4-numeral",
+   "rk4-direction",
+   "einstein-sign",
+   "iris-sign",
+   "iris-normaliser",
+   "iris-dropped-term",
+   "equilibrium-sign",
+   "equilibrium-iterations",
+   "ricci-sign"
+  ],
+  "compile": [
+   "softmax-loss-sum",
+   "gram-free-index",
+   "rk4-stage-index"
+  ]
+ },
+ "rows": [
+  {
+   "task": "softmax-index",
+   "base": "softmax_regression",
+   "category": "index",
+   "mutated": [
+    "f8"
+   ],
+   "check_seconds": 0.001,
+   "caught_by": "translate",
+   "code": "RENAME_KIND",
+   "rule": "document",
+   "at": "f8",
+   "located": true,
+   "implicit_renames": "fails at run time"
+  },
+  {
+   "task": "softmax-sign",
+   "base": "softmax_regression",
+   "category": "sign",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.722,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": "inf"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-numeral",
+   "base": "softmax_regression",
+   "category": "numeral",
+   "mutated": [
+    "f6"
+   ],
+   "check_seconds": 0.727,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": 0.36238
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-normaliser",
+   "base": "softmax_regression",
+   "category": "sum",
+   "mutated": [
+    "f9"
+   ],
+   "check_seconds": 0.729,
+   "run_seconds": 0.003,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": -0.0
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-loss-sum",
+   "base": "softmax_regression",
+   "category": "sum",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.717,
+   "caught_by": "compile",
+   "code": "lhs_rhs_index_mismatch",
+   "rule": "C3",
+   "at": "f12",
+   "located": true
+  },
+  {
+   "task": "softmax-iterations",
+   "base": "softmax_regression",
+   "category": "iteration",
+   "mutated": [
+    "f7"
+   ],
+   "check_seconds": 0.719,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": 0.367128
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rename-typo",
+   "base": "rename_kinds",
+   "category": "index",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.001,
+   "caught_by": "translate",
+   "code": "RENAME_KIND",
+   "rule": "document",
+   "at": "f10",
+   "located": true,
+   "implicit_renames": "fails the oracle"
+  },
+  {
+   "task": "gram-free-index",
+   "base": "rename_kinds",
+   "category": "index",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.716,
+   "caught_by": "compile",
+   "code": "lhs_rhs_index_mismatch",
+   "rule": "C3",
+   "at": "f12",
+   "located": true
+  },
+  {
+   "task": "rk4-stage-index",
+   "base": "runge_kutta_oscillator",
+   "category": "index",
+   "mutated": [
+    "f11"
+   ],
+   "check_seconds": 0.746,
+   "caught_by": "compile",
+   "code": "subscript_does_not_match_tensor_labels",
+   "rule": "C6",
+   "at": "f11",
+   "located": true
+  },
+  {
+   "task": "rk4-step-factor",
+   "base": "runge_kutta_oscillator",
+   "category": "factor",
+   "mutated": [
+    "f14"
+   ],
+   "check_seconds": 0.741,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": -6.0613
+    },
+    {
+     "check": "trajectory.csv:min_ge",
+     "expected": -0.8415,
+     "got": -23.95718952
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rk4-numeral",
+   "base": "runge_kutta_oscillator",
+   "category": "numeral",
+   "mutated": [
+    "f6"
+   ],
+   "check_seconds": 0.734,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": 0.995004
+    },
+    {
+     "check": "trajectory.csv:min_le",
+     "expected": -0.8414,
+     "got": -0.09983341664
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rk4-direction",
+   "base": "runge_kutta_oscillator",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.735,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "trajectory.csv:min_le",
+     "expected": -0.8414,
+     "got": 0.09983333333
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "einstein-height",
+   "base": "rk4_einstein",
+   "category": "height",
+   "mutated": [
+    "f14"
+   ],
+   "check_seconds": 0.001,
+   "caught_by": "translate",
+   "code": "RENAME_HEIGHT",
+   "rule": "document",
+   "at": "f14",
+   "located": true,
+   "implicit_renames": "does not compile"
+  },
+  {
+   "task": "einstein-sign",
+   "base": "rk4_einstein",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.716,
+   "run_seconds": 0.002,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": 0.605635
+    },
+    {
+     "check": "r",
+     "expected": 1,
+     "got": 1.2188
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-sign",
+   "base": "iris",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.749,
+   "run_seconds": 0.017,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": "nan"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-normaliser",
+   "base": "iris",
+   "category": "sum",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.801,
+   "run_seconds": 0.024,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": "nan"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-dropped-term",
+   "base": "iris",
+   "category": "term",
+   "mutated": [
+    "f11"
+   ],
+   "check_seconds": 0.749,
+   "run_seconds": 0.015,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": "nan"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "equilibrium-kind",
+   "base": "equilibrium",
+   "category": "index",
+   "mutated": [
+    "f77"
+   ],
+   "check_seconds": 0.003,
+   "caught_by": "translate",
+   "code": "RENAME_KIND",
+   "rule": "document",
+   "at": "f77",
+   "located": true,
+   "implicit_renames": "fails at run time"
+  },
+  {
+   "task": "equilibrium-sign",
+   "base": "equilibrium",
+   "category": "sign",
+   "mutated": [
+    "f104"
+   ],
+   "check_seconds": 1.35,
+   "run_seconds": 0.021,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "lambda",
+     "expected": 0.565255,
+     "got": 2.91972
+    },
+    {
+     "check": "nu",
+     "expected": 0.235734,
+     "got": 1.08171
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "equilibrium-iterations",
+   "base": "equilibrium",
+   "category": "iteration",
+   "mutated": [
+    "f100"
+   ],
+   "check_seconds": 1.351,
+   "run_seconds": 0.015,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "lambda",
+     "expected": 0.565255,
+     "got": 0.520159
+    },
+    {
+     "check": "nu",
+     "expected": 0.235734,
+     "got": 0.0849938
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "ricci-sign",
+   "base": "ricci_charged",
+   "category": "sign",
+   "mutated": [
+    "f56"
+   ],
+   "check_seconds": 1.302,
+   "run_seconds": 0.006,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "tensor.csv:values",
+     "expected": "128 values within atol 2e-08 + rtol 0.0",
+     "got": "worst 2.07e+06 of the tolerance"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  }
+ ]
+}
