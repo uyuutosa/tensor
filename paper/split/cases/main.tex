@@ -1,0 +1,349 @@
+\input{../preamble}
+
+\title{Eight Papers That Run:\\
+Case Studies of Index-Checked Scientific Documents}
+\author{Yu Sato\\ Trait LLC\\ \texttt{sayu819@gmail.com}}
+\date{Preprint --- December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We wrote eight scientific papers as documents that run: softmax regression
+on the iris data, magnetic field lines of tori by Biot--Savart and an
+eighth-order Runge--Kutta method, a free-boundary Grad--Shafranov
+equilibrium, light around a rotating black hole, the Ricci tensor of the
+Kerr metric, Boozer coordinates from field lines, the covariant divergence
+of the stress tensor as a check of the equilibrium, and a three-dimensional
+equilibrium by energy minimisation. Each document holds its data files and
+its method section in named-tensor notation; every one of its 279 display
+equations is index-checked by the C++ compiler, and the document is run as
+written. Because nothing of the method is outside the document, each paper
+is checked by checking its result: against the same algorithm written
+separately, an exact solution, or an exactly conserved quantity, with a
+deliberately wrong control where a check could pass for the wrong reason.
+All eight agree with their references, for example the Ricci tensor
+vanishes in vacuum to $6.4\times10^{-9}$ while its four terms are each up to
+$5\times10^{-2}$, and the stress divergence of the equilibrium cancels to
+1.2\% while a 50\% error in the pressure leaves 10.7\%. The cases also show
+what the index check misses: a position update placed in the wrong
+iteration passed it three times and was found only by a conserved
+quantity.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+
+The first paper of this series makes a \LaTeX{} equation the type of the
+code that evaluates it~\cite{sato2026type}, and the second runs the method
+section of a paper with every equation checked~\cite{sato2026documents}.
+The notation was designed around deep-learning equations. This paper asks
+whether it carries scientific computations from data to result, and what
+an index check is worth when it does.
+
+We wrote eight papers in LyX and ran them as written (\Cref{tab:cases}).
+They range from a textbook machine-learning example to general relativity
+and magnetic confinement, and were chosen to stress different parts of the
+language: many indices on one symbol (the Ricci paper differentiates a
+Christoffel symbol, six indices with the point and the stencil), nested
+iterations (an explicit Runge--Kutta stage loop inside a time loop),
+reductions and masks (the magnetic axis by $\max$, the plasma region by
+Iverson brackets), iterative linear algebra (Newton--Schulz), and
+three-dimensional geometry by Fourier series. They were chosen by the
+author of the library, who also wrote most of the references; we return to
+what this means in \Cref{sec:threats}.
+
+\paragraph{Contributions.}
+(1)~Eight documents, 279 equations, with their data, run scripts and check
+scripts, as a public corpus of index-checked scientific computations.
+(2)~For each, an independent check of the result, a control where one is
+needed, and the limits of the check. (3)~Two observed classes of error that
+the index type does not catch, with how each was found. The material was
+Section~7 of the preprint \emph{The Equation Is the Type},
+version~3~\cite{sato2026v3}; here each case has its own section.
+
+% =====================================================================
+\section{Method}
+\label{sec:method}
+
+\paragraph{Writing and running.}
+Each document is a LyX file with its data files beside it. Conditions read
+data and set values, indentation gives the iterations, and every display
+equation is a checked literal~\cite{sato2026documents}. A document is
+turned into a C++ program by \code{lyx\_to\_tex.py --program}, compiled
+with \code{g++ -std=c++20 -O2} and run in its directory; scalars are
+printed, tensors are written to CSV files, and records are appended at each
+step of an iteration. Seven of the documents rename axes by writing a
+variable under other indices, and declare which indices are of one kind;
+adding these declarations left the generated programs byte-identical, so
+the results below are those of the version-3 code.
+
+\paragraph{Kinds of reference.}
+Since nothing of the method is outside the document, a paper is checked by
+checking its result. We use, in decreasing order of strength:
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item an \emph{exact} property: a quantity that is exactly conserved, a
+  tensor that vanishes identically, a closed-form solution;
+\item a \emph{different} computation of the same quantity: a second
+  algorithm, or a measurement taken another way (the field-line angle
+  measured on the lines versus solved from an equation);
+\item the \emph{same} algorithm written separately (NumPy, SciPy).
+\end{itemize}
+The last is the weakest: it shows that the document computes what it says,
+not that the method is right, because it repeats any shared
+misunderstanding. A \emph{control} accompanies a check wherever the check
+could pass for the wrong reason: a quantity that should vanish is also
+computed where it should not, or an input is deliberately falsified and
+the check must then fail.
+
+\paragraph{Provenance of the numbers.}
+The results in \Cref{tab:cases} were re-measured with the code of the
+version-3 preprint (\code{paper/v3/cases/run.sh}), except the one marked
+$^\ast$. Supporting numbers in the text (sizes of single terms, the grid
+studies, the stellarator scans) are from runs of the same documents between
+30 November and 2 December 2026; the scripts that produce them are
+published with the documents. The machine is the one of the companion
+papers (Intel Core i9-12900KF, GCC 12.3).
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright}p{0.25\textwidth} r r r >{\raggedright}p{0.24\textwidth} >{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
+\toprule
+\textbf{Paper} & \textbf{eq.} & \textbf{idx} & \textbf{nest} & \textbf{Reference} & \textbf{Result} \\
+\midrule
+Softmax regression on the iris data~\cite{fisher1936iris} & 8 & 2 & 0 & the same steps in NumPy & loss $0.0662757$, equal in all printed digits \\
+Field lines of a torus: Biot--Savart of straight segments, DOP853~\cite{hairer1993ode} & 13 & 3 & 2 & own Biot--Savart, SciPy DOP853 (tol.\ $10^{-12}$) & heliotron, closed lines: $\le 1.7\times10^{-5}$\,m after one turn (12 lines); the 4 outer lines leave in both \\
+Free-boundary Grad--Shafranov equilibrium~\cite{freidberg2014mhd} & 47 & 4 & 1 & the same discretisation in NumPy & $|\Delta\psi| \le 8.4\times10^{-6}$ ($\psi_{\max} = 1.31$), currents $\le 1.2\times10^{-8}$ \\
+\quad the same with rules \code{K}, \code{E}, \code{solve} & 31 & 4 & 1 & the version above & axis and separatrix flux equal to 6 digits \\
+Light around a rotating black hole (Kerr~\cite{kerr1963}) & 38 & 5 & 2 & exactly conserved $E$, $L_z$; $g_{ij}u^iu^j = 0$ & drift $\le 1.6\times10^{-9}$, $2.1\times10^{-9}$, $7.4\times10^{-9}$ (spin 0.9) \\
+Ricci tensor of the Kerr metric & 37 & 6 & 0 & vacuum: $R_{ij} = 0$; charged (Kerr--Newman~\cite{newman1965}): $R^i{}_jR^j{}_i = 4Q^4/r^8$ & $|R_{ij}| \le 6.4\times10^{-9}$ (spin 0), $1.5\times10^{-8}$ (0.9); charged: within $4\times10^{-6}$ relative \\
+Boozer coordinates~\cite{boozer1981} from field lines (+ a 30-equation line paper) & 29 & 3 & 0 & the angle $\nu$ measured on the field lines & $|\Delta\nu| \le 2.5\times10^{-5}$\,rad on 8 surfaces; solvability $\le 3\times10^{-11}$ \\
+Covariant divergence of the stress tensor (checks the equilibrium) & 46 & 4 & 0 & force balance $= 0$; control: pressure $\times 1.5$ & residual RMS 1.2\%, max 2.2\% of the largest force; control 10.7\%, 17.8\% \\
+3-D equilibrium by energy minimisation (as in VMEC~\cite{hirshman1983vmec}) & 61 & 3 & 2 & Solov'ev solution; vacuum field lines & Solov'ev: flux-label error $\le 6.0\times10^{-5}$; stellarator: axis transform $0.41202$ vs.\ $0.41201^{\ast}$ \\
+\midrule
+\textbf{Total} & \textbf{279} & & & & \\
+\bottomrule
+\end{tabular}
+\caption{The eight papers. ``eq.'': display equations in the document
+(the equilibrium variant with rules and the field-line paper that feeds the
+Boozer paper are not counted in the total); ``idx'': most indices on one
+symbol; ``nest'': depth of nested iterations. $^\ast$From a run of the same
+document on 1 December 2026, not repeated with the version-3 code.}
+\label{tab:cases}
+\end{table*}
+
+% =====================================================================
+\section{The Cases}
+\label{sec:cases}
+
+\subsection{Softmax regression on the iris data}
+The document classifies the 150 flowers of the iris data~\cite{fisher1936iris}
+from their four measurements into three species. It writes the class
+probabilities, the gradient of the cross-entropy and the update of the
+weights, and iterates 500 times inside the paper. \emph{Reference:} the
+same steps in NumPy. With learning rate 0.5 the loss is $0.0662757$ in
+both, equal in all printed digits; the weights differ by at most
+$5\times10^{-6}$, the rounding of their six-digit output; the mean
+probability of the true species is $0.95998$ in both. \emph{Limits:} the
+check shows that the document computes its equations; it says nothing
+about how well the classifier generalises, which the paper does not claim.
+
+\subsection{Field lines of a torus}
+The magnetic field is the Biot--Savart field of straight coil segments,
+written with the exact formula for a segment; field lines are traced with
+DOP853~\cite{hairer1993ode}, its twelve stages an inner iteration and up to
+14{,}400 toroidal steps the outer one. The same thirteen equations compute
+a tokamak, a tokamak with divertor coils, a heliac and a heliotron; only
+the coil files change, and a further variant reads the flux of the
+equilibrium paper as its data. \emph{Reference:} a separately written
+Biot--Savart field integrated by SciPy's DOP853 at tolerance $10^{-12}$, on
+the heliotron with 16 starting points. The twelve closed field lines agree
+to $1.7\times10^{-5}$\,m after one turn; after ten turns eleven agree to
+$7.7\times10^{-4}$\,m and the outermost closed line to
+$1.1\times10^{-2}$\,m, where small differences grow near the edge of the
+confinement region; the four outer lines leave the device in both
+computations. \emph{Limits:} only the heliotron was compared with the
+reference; for the other devices we checked the expected structures
+(islands, X-point, separatrix) by eye.
+
+\subsection{Free-boundary Grad--Shafranov equilibrium}
+The flux $\psi$ is a sum of Green's functions of the coils and the plasma
+current~\cite{freidberg2014mhd}; the complete elliptic integrals in the
+Green's function are written as eight steps of the arithmetic--geometric
+mean, the coil currents as a least-squares problem solved by a
+Newton--Schulz iteration~\cite{higham2008functions}, the magnetic axis as a
+$\max$ and the plasma region as Iverson brackets; the plasma current is
+iterated 150 times to equilibrium (47 equations). A second version calls
+the rules \code{K}, \code{E} and \code{solve} instead (31 equations).
+\emph{Reference:} the same discretisation written separately in NumPy:
+$\psi$ agrees to $8.4\times10^{-6}$ (maximum $1.31$) and the grid currents to
+$1.2\times10^{-8}$; the total current is $0.0833333$, the prescribed
+$1/12$; the two versions give the same axis and separatrix flux to six
+digits. The elliptic integrals differ from SciPy's by $1.1\times10^{-7}$,
+which is exactly the rounding of $\pi$ written as $3.141593$
+(\Cref{sec:missed}). \emph{Limits:} agreement with NumPy is agreement of one
+discretisation with itself; the discretisation error is measured by the
+stress paper. The equilibrium is not compared with an established code
+such as FreeGS.
+
+\subsection{Light around a rotating black hole}
+The document writes the Kerr metric~\cite{kerr1963} in Kerr--Schild form,
+its derivatives by a finite-difference stencil, the Christoffel symbols as
+a sum of three index permutations of those derivatives, and integrates the
+geodesic equation with DOP853 for 600 steps; it also solves the null
+condition for the initial time component. \emph{Reference:} quantities that
+the geodesic equation conserves exactly. For spin 0 and 0.9 the energy
+drifts by $8.9\times10^{-10}$ and $1.6\times10^{-9}$, the angular momentum
+$L_z$ by $1.5\times10^{-9}$ and $2.1\times10^{-9}$, and the null condition
+$g_{ij}u^iu^j$ by $2.9\times10^{-9}$ and $7.4\times10^{-9}$. Turning the
+spin on breaks the up--down symmetry of the captured rays in the direction
+expected from frame dragging. \emph{Limits:} the conserved quantities are checked on
+the rays that escape; rays that fall into the black hole are followed until
+they approach the singularity, and their positions there carry no meaning.
+This is the paper in which the error of \Cref{sec:missed} occurred.
+
+\subsection{The Ricci tensor of the Kerr metric}
+From the metric, the document computes the Christoffel symbols, their
+derivatives by a second stencil, and the four terms of the Ricci tensor,
+\[
+R_{ij} = \partial_k\Gamma^k{}_{ij} - \partial_j\Gamma^k{}_{ik}
++ \Gamma^k{}_{kl}\Gamma^l{}_{ij} - \Gamma^k{}_{jl}\Gamma^l{}_{ik},
+\]
+at eight points; the derivative of a Christoffel symbol carries six
+indices with the point and the stencil. \emph{Reference:} in vacuum
+$R_{ij}$ vanishes identically. Each of the four terms alone is between
+$4\times10^{-4}$ and $5\times10^{-2}$, and their sum is at most
+$6.4\times10^{-9}$ for spin 0 and $1.5\times10^{-8}$ for spin 0.9, the size
+of the finite-difference error. \emph{Control:} a vanishing result could
+come from a computation that always returns zero. With a charge $Q = 0.5$
+(the Kerr--Newman metric~\cite{newman1965}) space is no longer empty, and
+the components become $O(10^{-3})$; the trace stays at $10^{-9}$, because
+the energy--momentum tensor of the electromagnetic field is traceless; and
+$R^i{}_jR^j{}_i$ agrees with the closed form $4Q^4/r^8$ at all eight points
+within $4\times10^{-6}$ relative. \emph{Limits:} with finite differences,
+``zero'' means zero to $10^{-8}$. The same paper written with upper and
+lower indices~\cite{sato2026type}, so that the four terms are written as
+printed above (\code{paper/split/cases/ricci\_heights/}), gives
+byte-identical results in all four combinations of spin and charge.
+
+\subsection{Boozer coordinates from field lines}
+A field-line document traces nine magnetic surfaces of the heliotron with
+an independent index ($\forall n$) and records the lines; a second document
+reads these records and computes the spectrum of $|B|$ by averages along
+the lines and the angle $\nu$ of Boozer coordinates~\cite{boozer1981} from
+the magnetic differential equation, which in Fourier space divides each
+mode by $m\iota - n$. \emph{Reference:} $\nu$ measured directly on the field
+lines. The two agree to $2.5\times10^{-5}$\,rad on the outer eight surfaces,
+where $\nu$ itself is $0.009$ to $0.024$\,rad; the toroidal covariant
+component $G$ equals the value fixed by the coil currents, 24, to
+$7\times10^{-10}$; the solvability condition (zero mean of the source) holds
+to $3\times10^{-11}$; and the solution diverges at the $\iota = 2/5$
+resonance, as it must. \emph{Limits:} the innermost surface,
+$\iota = 0.336$, is close to $1/3$, and its errors are larger
+($2.3\times10^{-4}$ in $\nu$). The pipeline from coils to Boozer spectra is
+two papers and a reshaping script: one paper's output is the other's
+input.
+
+\subsection{The stress divergence as a check of the equilibrium}
+This paper checks another paper. It reads the equilibrium of the
+Grad--Shafranov paper and computes the covariant divergence of the sum of
+the pressure and the Maxwell stress tensor, with Christoffel symbols built
+from the metric of cylindrical coordinates; in equilibrium it vanishes.
+\emph{Reference:} the residual force at 47 interior points, relative to the
+largest force: root mean square 1.2\%, maximum 2.2\%. Each of the three
+terms alone is up to 131 times the largest force, so the cancellation is
+not an accident of small terms. \emph{Control:} with the pressure
+multiplied by 1.5, the residual is 10.7\% (maximum 17.8\%). \emph{Grid
+study:} solving the equilibrium on grids of 20, 30, 40 and 60 points gives
+residuals of 4.6\%, 2.1\%, 1.2\% and 0.54\%, decreasing as the square of
+the spacing: the residual is the discretisation error of the equilibrium,
+not an error of the equations. \emph{Limits:} only points inside the
+normalised flux 0.15 from the boundary are used.
+
+\subsection{A three-dimensional equilibrium by energy minimisation}
+As in VMEC~\cite{hirshman1983vmec}, the shape of the magnetic surfaces is a
+Fourier series, and the magnetic energy minus the pressure times the volume
+is minimised at fixed fluxes; the document writes the gradient and a
+conjugate-gradient iteration (61 equations). The same document computes an
+axisymmetric and a stellarator equilibrium; only the data change.
+\emph{References:} for the axisymmetric case, the exact Solov'ev
+solution: the flux-label error is at most $6.0\times10^{-5}$ with the
+committed inputs, and it falls from $7.5\times10^{-4}$ to $2.6\times10^{-5}$
+as the number of unknowns grows from 34 to 127. For a stellarator without
+pressure, the rotational transform on the axis is $0.41202$ against
+$0.41201$ from field lines of the vacuum field traced independently
+($^\ast$ in \Cref{tab:cases}). At 2\% pressure the force balance
+$|J\times B - \nabla p|/|\nabla p|$ is 3.6\% (control: pressure wrong by a
+factor 1.5 gives 33\%), and the net toroidal current is below
+$4\times10^{-7}$, as required. \emph{Limits:} the residual of 3.6\% is set
+by the convergence of the paper's iteration (a separate L-BFGS
+minimisation of the same functional reaches 0.7\% on a larger case);
+the equilibrium is not compared with VMEC or DESC~\cite{dudt2020desc}.
+
+% =====================================================================
+\section{What the Index Check Did Not Catch}
+\label{sec:missed}
+
+\paragraph{A statement in the wrong iteration.}
+While the geodesic paper was being written, the position update was three
+times placed one level too deep, inside the twelve-stage Runge--Kutta
+loop instead of after it. Every equation was index-correct, so the document
+compiled and ran; the rays bent wrongly. The error was found only because
+the paper also computes the conserved energy and angular momentum, which
+drifted. Iteration structure is invisible to an index type: an equation
+does not know which loop it is in.
+
+\paragraph{A numeral.}
+Numerals in a literal are stored with six decimals, so $\pi$ written as
+$3.141593$ makes the elliptic integrals of the equilibrium paper differ from
+SciPy's by $1.1\times10^{-7}$---exactly the rounding of $\pi$. The index
+type has nothing to say about a numeral.
+
+\paragraph{What follows.}
+Both observations argue for what the case studies do anyway: a type check
+of the equations plus an independent check of the result. In the Ricci and
+stress papers the independent check is also what gives the type check its
+value: the terms are large and only their sum vanishes, so an index error
+in any term would show up as a large residual, and the type check removes
+the commonest way to make one.
+
+% =====================================================================
+\section{Threats to Validity and Limitations}
+\label{sec:threats}
+
+The cases were chosen and written by the author of the library, who also
+wrote most of the references; where the reference is a re-implementation
+of the same algorithm, agreement shows that the document computes what it
+says, not that the method is right. We have tried to rely instead on exact
+properties and on controls, but three cases (iris, the equilibrium, the
+field lines) rest on re-implementations. None of the plasma cases is
+compared with an established code (FreeGS, VMEC, DESC). The documents are
+written in Japanese; their equations are language-independent. Evaluation
+uses loops, with threads for large operations and independent indices, and
+the runs take from 3\,s (iris) to minutes (the 3-D equilibrium); we do not
+claim that the documents are fast. Writing a paper this way took 8 to 61
+equations per paper; we have not measured the authoring effort against
+writing the same computation in Python, and we have not had a second
+author write a paper in the language.
+
+% =====================================================================
+\section{Conclusion}
+Eight papers from machine learning, general relativity and plasma physics
+were written as documents that run, 279 index-checked equations in all,
+and each reproduces an independent reference. The cases show that the
+notation carries real computations, including six-index differential
+geometry and nested Runge--Kutta iterations, and they show its boundary: an
+index type is a check of equations, not of algorithms, so each paper
+carries a check of its result.
+
+\paragraph{Availability.}
+\url{https://github.com/uyuutosa/tensor}, \code{paper/v3/cases/}: each
+document with its data files, \code{run.sh} to run any of them, and the
+check scripts; \code{paper/split/cases/ricci\_heights/}: the Ricci paper
+written with upper and lower indices.
+
+\bibliographystyle{plain}
+\bibliography{../refs}
+
+\end{document}

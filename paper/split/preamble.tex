@@ -1,0 +1,33 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[letterpaper,top=0.75in,bottom=0.8in,left=0.7in,right=0.7in,columnsep=0.24in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,multirow,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{url}
+
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{5pt}
+\setlength{\intextsep}{5pt}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  commentstyle=\color{gray!70!black}\itshape,keywordstyle=\color{blue!50!black}\bfseries,
+  stringstyle=\color{red!55!black},showstringspaces=false,breaklines=true,
+  frame=single,framerule=0pt,backgroundcolor=\color{gray!7},xleftmargin=0.6em,xrightmargin=0.3em,
+  aboveskip=4pt,belowskip=4pt}
+\lstdefinelanguage{cppx}[]{C++}{morekeywords={requires,concept,consteval,constexpr,auto,using,namespace}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ax}[1]{\mathsf{#1}}
+\newcommand{\free}{\mathrm{FV}}
+
