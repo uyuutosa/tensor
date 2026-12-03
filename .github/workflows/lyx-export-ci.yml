@@ -112,6 +112,31 @@ jobs:
           rm lyx-export/fixtures/program/rk_delta.lyx lyx-export/fixtures/program/trajectory.csv
           echo "OK: the built-in Kronecker delta gives the same run"
 
+      - name: Run the oscillator with index heights (Einstein summation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rk4_einstein.lyx is the oscillator above written with upper and
+          # lower indices: A^{l}{}_{j} Y^{j} is summed without \sum, the stage
+          # sums stay explicit, Y^{j} renames Y^{l} keeping its height, and the
+          # norm is \delta_{l,j} x^{l} x^{j}. It must give the same numbers.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/rk4_einstein.lyx \
+            --program --output "$RUNNER_TEMP/rke.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rke.cpp" -o "$RUNNER_TEMP/rke"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/rke" "$RUNNER_TEMP/rkeout")
+          echo "$out"
+          grep -qx 'c = 0.540303' <<<"$out"
+          grep -qx 'r = 1' <<<"$out"
+          grep -q 'x\[^l=2\]' <<<"$out"
+          # A rename that changes an index's height is refused (it needs the metric).
+          sed 's/A^{l}{}_{j}Y^{j}/A^{l}{}_{j}Y_{j}/' lyx-export/fixtures/program/rk4_einstein.lyx > "$RUNNER_TEMP/lowered.lyx"
+          if python3 lyx-export/lyx_to_tex.py "$RUNNER_TEMP/lowered.lyx" --program --output "$RUNNER_TEMP/lowered.cpp" \
+               2> "$RUNNER_TEMP/lowered.err"; then
+            echo "expected the height-changing rename to be refused"; exit 1
+          fi
+          grep -q "keeps each index's height" "$RUNNER_TEMP/lowered.err"
+          echo "OK: index heights run and match the lower-index document"
+
       - name: Run an independent index in parts (\forall n)
         shell: bash
         run: |

@@ -76,6 +76,8 @@ Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` an
 | `\arccos{x_{i}}` | inverse cosine |
 | `\operatorname{f}\left(x_{i}, \ldots\right)` | an operation rule: `abs`, `sign`, `floor`, `ceil`, `erf`, `pow`, `atan2`, `hypot`, `max`, `min` (elementwise), `K`, `E` (complete elliptic integrals of parameter m) |
 | `\operatorname{solve}\left(A_{c,d}, b_{c}\right)` | `x_{d}` with `\sum_{d} A_{c,d} x_{d} = b_{c}`; the index A and b share is the row, so the orientation is fixed by the indices and checked |
+| `v^{a} = A^{a}{}_{b} x^{b}` | an upper and a lower index of one name in a product are summed (Einstein); see below |
+| `t = A^{i}{}_{i}` | the same pair within one variable is a trace |
 
 A rule is a name, an index signature (how the result's indices follow from the
 arguments', checked by the compiler) and an implementation; the table is `kRules`
@@ -99,13 +101,30 @@ different number of indices is an error at its line. Writing the indices of the
 declaration in another order (`M_{c,e}`) still names the same axes, as everywhere
 in named-tensor notation. No Kronecker delta is needed for a rename.
 
-A rename cannot set two axes of one tensor equal, so a trace still needs a
-Kronecker delta: `\mathrm{Tr}_{n} = \sum_{p,k} \delta_{p,k} R_{n,k,p}`. When the
+A rename cannot set two axes of one tensor equal, so a trace over two lower
+indices needs a Kronecker delta (with heights, `A^{i}{}_{i}` is a trace itself): `\mathrm{Tr}_{n} = \sum_{p,k} \delta_{p,k} R_{n,k,p}`. When the
 document does not define `\delta` itself, `\delta_{p,k}` is built in: the program
 makes the identity matrix on `p` and `k` before the first statement that uses
 it (`tex::program::eye`). The two labels share one extent; if only one of them
 has an extent yet, the other gets it, and if neither has, the run stops at the
 line. A document that loads `\delta` from a file keeps its own.
+
+An index has a height. `x_{i}` is a lower index and `x^{i}` an upper one; the
+height is part of the axis label (`"^i"` in the generated types and in the
+recorded files), and an index has one extent at both heights. In a product, an
+upper and a lower index of the same name are summed without `\sum`:
+`K_{s}{}^{l} \leftarrow A^{l}{}_{j} Y^{j}`, `c = e_{l} x^{l}`, and within one
+variable the pair is a trace, `A^{i}{}_{i}`. `\sum` stays for sums without a
+partner (`\sum_{m} b_{m} K_{m}{}^{l}`, the denominator of a softmax), and an index
+repeated at the same height is still elementwise, so a document without
+superscripts means what it meant before. The compiler rejects an upper index
+added to, divided by or compared with a lower one, and an index that occurs
+more than twice in one product. A rename keeps each index's height (`Y^{j}` for
+`Y^{l}`); raising or lowering an index needs the metric, written out
+(`\delta_{l,j} x^{l} x^{j}` for a Euclidean norm). A superscript is never a
+power: write `\operatorname{pow}\left(x, 2\right)`.
+`fixtures/program/rk4_einstein.lyx` is the Runge–Kutta oscillator written this
+way; it gives the same numbers as the lower-index document.
 
 An iteration's body can also be marked by indentation, the way an algorithm is
 written: put the iteration in a list item (`Enumerate`) and its statements in

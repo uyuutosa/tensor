@@ -254,3 +254,77 @@ TEST_CASE("TypedTensor::from_dynamic permutes by name and checks the label set")
     DynamicTensor<double> rank1(DynamicShape{Axis{"i", 2}}, iota(2));
     CHECK_THROWS_AS(IJ::from_dynamic(rank1), std::invalid_argument);
 }
+
+// ─── Index heights: x_{i} lower, x^{i} upper; Einstein summation of pairs ──
+static_assert(tensor::tex::ct::analyze(R"(v^{a} = A^{a}_{b} x^{b})").ok());
+static_assert(tensor::tex::ct::analyze(R"(v^{a} = A^{a}_{b} x^{b})").lhs_idx.items[0].view() == "^a");
+static_assert(tensor::tex::ct::analyze(R"(t = A^{i}_{i})").ok());
+static_assert(tensor::tex::ct::analyze(R"(Q_{bd} = R^{a}{}_{bad})").ok());               // staggered scripts
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = x_{i} z_{i})").ok());                  // same height: elementwise
+static_assert(tensor::tex::ct::analyze(R"(y^{i} = x^{i} z^{i})").ok());
+static_assert(tensor::tex::ct::analyze(R"(s = \sum_{a} x^{a})").ok());                   // \sum binds either height
+static_assert(tensor::tex::ct::analyze(R"(y = x^{i} + z_{i})").error ==
+              tensor::tex::ct::Error::HeightMismatch);
+static_assert(tensor::tex::ct::analyze(R"(y^{i} = \frac{x^{i}}{z_{i}})").error ==
+              tensor::tex::ct::Error::HeightMismatch);
+static_assert(tensor::tex::ct::analyze(R"(q = x^{a} y_{a} z_{a})").error ==
+              tensor::tex::ct::Error::IndexOverused);
+static_assert(tensor::tex::ct::analyze(R"(q_{a} = A^{a}_{a} z_{a})").error ==
+              tensor::tex::ct::Error::IndexOverused);
+static_assert(tensor::tex::ct::analyze(R"(q = \sum_{a} x^{a} y_{a})").error ==   // summed twice
+              tensor::tex::ct::Error::SumIndexNotInBody);
+static_assert(tensor::tex::ct::analyze(R"(v_{a} = A^{a}_{b} x^{b})").error ==    // height is part of the name
+              tensor::tex::ct::Error::LhsRhsMismatch);
+static_assert(tensor::tex::ct::analyze(R"(y = x^{2})").error == tensor::tex::ct::Error::Syntax);  // not a power
+
+TEST_CASE("ct: an upper and a lower index in a product are summed (Einstein)") {
+    TypedTensor<double, "^a", "b"> A{{2, 3}, {1, 2, 3, 4, 5, 6}};
+    TypedTensor<double, "^b"> x{{3}, {1, 0, 2}};
+    auto v = R"(v^{a} = A^{a}_{b} x^{b})"_tex(bind<"A">(A), bind<"x">(x));
+    static_assert(std::is_same_v<decltype(v), TypedTensor<double, "^a">>);
+    CHECK(v[0] == 7);   // 1 + 0 + 3*2
+    CHECK(v[1] == 16);  // 4 + 0 + 6*2
+    // The same as the explicit sum over a lower-only spelling.
+    TypedTensor<double, "a", "b"> Al{{2, 3}, {1, 2, 3, 4, 5, 6}};
+    TypedTensor<double, "b"> xl{{3}, {1, 0, 2}};
+    auto w = R"(w_{a} = \sum_{b} A_{a,b} x_{b})"_tex(bind<"A">(Al), bind<"x">(xl));
+    CHECK(w[0] == v[0]);
+    CHECK(w[1] == v[1]);
+}
+
+TEST_CASE("ct: chained contractions and a staggered Christoffel symbol") {
+    TypedTensor<double, "^d", "b", "c"> G{{2, 2, 2}, {1, 2, 3, 4, 5, 6, 7, 8}};
+    TypedTensor<double, "^b"> u{{2}, {1, 2}};
+    TypedTensor<double, "^c"> w{{2}, {1, 2}};
+    auto a = R"(a^{d} = -\Gamma^{d}{}_{bc} u^{b} w^{c})"_tex(bind<"Gamma">(G), bind<"u">(u), bind<"w">(w));
+    CHECK(a[0] == -27);  // 1 + 2*2 + 3*2 + 4*4
+    CHECK(a[1] == -63);  // 5 + 6*2 + 7*2 + 8*4
+}
+
+TEST_CASE("ct: a pair within one variable is a trace") {
+    TypedTensor<double, "^i", "i"> M{{3, 3}, {1, 2, 3, 4, 5, 6, 7, 8, 9}};
+    auto t = R"(t = M^{i}_{i})"_tex(bind<"M">(M));
+    CHECK(t[0] == 15);
+    TypedTensor<double, "^a", "b", "a", "d"> R{{2, 2, 2, 2}, iota(16)};
+    auto Ric = R"(Q_{bd} = R^{a}{}_{bad})"_tex(bind<"R">(R));
+    // Q_{bd} = R(0,b,0,d) + R(1,b,1,d); flat offset 8a + 4b + 2a' + d, value offset + 1.
+    CHECK(Ric[0] == (1 + 0) + (1 + 8 + 2));      // b=0,d=0
+    CHECK(Ric[3] == (1 + 4 + 1) + (1 + 8 + 4 + 2 + 1));  // b=1,d=1
+}
+
+TEST_CASE("ct: index heights at run time (evaluate_dynamic)") {
+    std::map<std::string, DynamicTensor<double>, std::less<>> env;
+    env.emplace("A", DynamicTensor<double>(DynamicShape{Axis{"^a", 2}, Axis{"b", 2}}, {1, 2, 3, 4}));
+    env.emplace("x", DynamicTensor<double>(DynamicShape{Axis{"^b", 2}}, {1, 1}));
+    auto v = tensor::tex::ct::evaluate_dynamic<double>(R"(v^{a} = A^{a}_{b} x^{b})", env);
+    CHECK(v.shape().axes()[0].label == "^a");
+    CHECK(v.data()[0] == 3);
+    CHECK(v.data()[1] == 7);
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(v = A^{a}_{b} + x^{b})", env),
+                    std::invalid_argument);
+    // A lower-labelled tensor does not bind to an upper index.
+    env.erase("x");
+    env.emplace("x", DynamicTensor<double>(DynamicShape{Axis{"b", 2}}, {1, 1}));
+    CHECK_THROWS_AS(tensor::tex::ct::evaluate_dynamic<double>(R"(v^{a} = A^{a}_{b} x^{b})", env),
+                    std::invalid_argument);
+}
