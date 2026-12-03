@@ -63,7 +63,8 @@ algorithm, in math insets next to the equations:
 | `z_{n,c} = \sum_{f} X_{n,f} W_{f,c} + b_{c}` | a definition, checked by the compiler |
 | `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
 | `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
-| `R_{p}` after `R_{r} \leftarrow \ldots` | the same values along an axis named `p` (axes renamed by position) |
+| `R_{p}` after `R_{r} \leftarrow \ldots` | the same values along an axis named `p` (axes renamed by position; `p` and `r` must be declared of one kind) |
+| `p,r \in \mathrm{radial}` | the indices `p` and `r` are of one kind: a rename between them is allowed |
 | `\delta_{p,k}` (when the document does not define `\delta`) | the Kronecker delta: 1 where the indices are equal, 0 elsewhere; no identity matrix is read |
 | `\forall n` | `n` is independent: no step combines different `n` (checked); the steps run once per part of `n`, in threads, and the parts are joined |
 
@@ -100,6 +101,17 @@ its Gram matrix). The new labels take the extents of the old ones; a use with a
 different number of indices is an error at its line. Writing the indices of the
 declaration in another order (`M_{c,e}`) still names the same axes, as everywhere
 in named-tensor notation. No Kronecker delta is needed for a rename.
+
+A rename maps an index to another of the same kind, and the document says which
+indices are of one kind: `p,r \in \mathrm{radial}` (any formula of the form
+`i,j,k \in <kind>`; the kind is a name, not a range). Without it, renaming `R_{r}`
+to `R_{p}` is an error at its line. The check exists because a rename by
+position cannot tell a renamed axis from a typo: with `X_{s,f}` declared, writing
+`X_{s,c}` for `X_{s,f}` would silently become a copy of `X` along the class axis
+`c`, and pass whenever features and classes have the same number of entries
+(`fixtures/program/rename_kinds.lyx`; CI checks that the typo is refused and that
+the old behaviour runs it and gives a wrong value). `--implicit-renames` restores
+the old behaviour for documents written before the check.
 
 A rename cannot set two axes of one tensor equal, so a trace over two lower
 indices needs a Kronecker delta (with heights, `A^{i}{}_{i}` is a trace itself): `\mathrm{Tr}_{n} = \sum_{p,k} \delta_{p,k} R_{n,k,p}`. When the

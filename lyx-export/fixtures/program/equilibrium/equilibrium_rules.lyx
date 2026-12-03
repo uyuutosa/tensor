@@ -85,6 +85,22 @@ A free-boundary tokamak equilibrium, written as tensor equations (with operation
 \end_layout
 
 \begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $p,r\in\mathrm{radial}$
+\end_inset
+
+; 
+\begin_inset Formula $q,z\in\mathrm{vertical}$
+\end_inset
+
+; 
+\begin_inset Formula $c,d\in\mathrm{coils}$
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Standard
 The poloidal flux 
 \begin_inset Formula $\psi$
 \end_inset

@@ -170,6 +170,12 @@ def main(argv: List[str] | None = None) -> int:
              "(data files, initial values, iterations) and its equations",
     )
     parser.add_argument(
+        "--implicit-renames",
+        action="store_true",
+        help="with --program: rename a variable's axes by position whenever it is written under "
+             "other indices, without requiring the indices to be declared of one kind (i,j \\in K)",
+    )
+    parser.add_argument(
         "--namespace",
         default="tensor::tex::literals",
         help="C++ namespace whose `_tex` UDL is brought in via `using namespace`",
@@ -195,7 +201,7 @@ def main(argv: List[str] | None = None) -> int:
         from lyx_program import DocumentError, emit_program
 
         try:
-            snippet = emit_program(formulas, args.input.name)
+            snippet = emit_program(formulas, args.input.name, args.implicit_renames)
         except DocumentError as e:
             print(f"{args.input.name}: {e}" if not str(e).startswith(args.input.name) else str(e),
                   file=sys.stderr)
