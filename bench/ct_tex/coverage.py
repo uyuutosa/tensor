@@ -1,4 +1,4 @@
-"""Coverage of common equations that are not plain contractions (paper v3, RQ2).
+"""Coverage of common equations that are not plain contractions (RQ2 of the equation paper).
 
     python3 bench/ct_tex/coverage.py > bench/ct_tex/results/coverage.json
 
@@ -57,6 +57,17 @@ ROWS = [
      [(r"x_{d} = \operatorname{solve}\left(A_{c,d}, b_{c}\right)", {"A": "c,d", "b": "c"})]),
     ("elliptic_k", "",
      [(r"y_{i} = \operatorname{K}\left(m_{i}\right)", {"m": "i"})]),
+    # Index heights (an upper and a lower index of one name are summed).
+    ("einstein_matvec", "",
+     [(r"v^{a} = A^{a}{}_{b} x^{b}", {"A": "^a,b", "x": "^b"})]),
+    ("trace_heights", "",
+     [(r"c = A^{i}{}_{i}", {"A": "^i,i"})]),
+    ("ricci_contraction", "",
+     [(r"Q_{b,d} = R^{a}{}_{b,a,d}", {"R": "^a,b,a,d"})]),
+    ("height_mismatch", "",
+     [(r"y^{i} = x^{i} + z_{i}", {"x": "^i", "z": "i"})]),
+    ("index_thrice", "",
+     [(r"c = x^{a} y_{a} z_{a}", {"x": "^a", "y": "a", "z": "a"})]),
 ]
 
 

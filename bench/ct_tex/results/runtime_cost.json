@@ -1,6 +1,6 @@
 [
-{"n": 16, "ct_literal_ms": 0.0081, "ct_runtime_string_ms": 0.0107, "core_contract_ms": 0.0368, "v1_runtime_evaluator_ms": 0.1512},
-{"n": 32, "ct_literal_ms": 0.0263, "ct_runtime_string_ms": 0.0271, "core_contract_ms": 0.1530, "v1_runtime_evaluator_ms": 1.1920},
-{"n": 64, "ct_literal_ms": 0.1639, "ct_runtime_string_ms": 0.1611, "core_contract_ms": 1.0627, "v1_runtime_evaluator_ms": 9.4300},
-{"n": 128, "ct_literal_ms": 1.0999, "ct_runtime_string_ms": 1.1154, "core_contract_ms": 7.6842, "v1_runtime_evaluator_ms": 76.4431}
+{"n": 16, "ct_literal_ms": 0.0056, "ct_runtime_string_ms": 0.0067, "core_contract_ms": 0.0247, "v1_runtime_evaluator_ms": 0.1534},
+{"n": 32, "ct_literal_ms": 0.0264, "ct_runtime_string_ms": 0.0274, "core_contract_ms": 0.1518, "v1_runtime_evaluator_ms": 1.1979},
+{"n": 64, "ct_literal_ms": 0.1605, "ct_runtime_string_ms": 0.1616, "core_contract_ms": 1.0655, "v1_runtime_evaluator_ms": 9.4642},
+{"n": 128, "ct_literal_ms": 1.1264, "ct_runtime_string_ms": 1.1274, "core_contract_ms": 7.8078, "v1_runtime_evaluator_ms": 76.4708}
 ]
