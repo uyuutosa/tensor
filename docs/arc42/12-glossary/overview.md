@@ -252,6 +252,124 @@ The [Diátaxis framework](https://diataxis.fr/) for documentation: tutorials, ho
 
 [Citation File Format](https://citation-file-format.github.io/) v1.2.0. The format of [`CITATION.cff`](../../../CITATION.cff). Powers GitHub's "Cite this repository" UI.
 
+## Phase 6 / Phase 6.5 vocabulary (Python SDK)
+
+### nanobind
+
+C++ → Python binding generator that the Phase 6 SDK uses to expose `tensor::core` + `tensor::autograd` + `tensor::tex` to CPython. Successor to pybind11 from the same author (Wenzel Jakob); smaller binary, lower overhead, narrower API. Pinned at `>= 2.0, < 3` in [`pyproject.toml`](../../../pyproject.toml). See [ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md) §A for the choice rationale and [`../../detailed-design/python-sdk-binding-surface.md`](../../detailed-design/python-sdk-binding-surface.md) §3 for the four boundary conventions learned during implementation.
+
+### scikit-build-core
+
+Modern Python build backend (PEP-517 compliant) that drives a CMake build from `pyproject.toml`. Replaces the older `scikit-build`. The `[tool.scikit-build]` table in [`pyproject.toml`](../../../pyproject.toml) points at `python/CMakeLists.txt` for the per-wheel C++ build. See [ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md) §B.
+
+### `tensor-named-axis`
+
+The PyPI distribution name for the project's Python SDK (the *import* name stays `tensor`). Chosen because the bare `tensor` PyPI slot was likely taken; the `-named-axis` suffix anchors the project's identity per [ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md) R-P3. Phase 6.5 introduces two companion distributions, `tensor-named-axis-eigen` and `tensor-named-axis-webgpu`, that share the same `tensor/` PEP-420 namespace package.
+
+### PEP-420 namespace package
+
+Python's implicit namespace package mechanism: multiple distributions can install files under the same top-level package name (`tensor/`) without an `__init__.py` in the shared directory. Phase 6.5 uses this so `tensor-named-axis-eigen` and `tensor-named-axis-webgpu` can ship their `_tensor_native_<backend>.so` into the same `tensor/` package the base wheel populates. See [ADR-0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md) R-P6.5.2.
+
+### PEP-508 extras
+
+The `package-name[extra1,extra2]` install syntax. `tensor-named-axis[eigen]` resolves to `tensor-named-axis-eigen` (the companion project) plus the base. Chosen over a fat wheel per [ADR-0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md) — the default install stays ~5 MB; GPU adopters opt in to the ~50 MB Dawn runtime.
+
+### `set_backend()`
+
+The Phase 6.5 runtime selector: `tensor.set_backend("reference" | "eigen" | "webgpu")` switches the active `KernelBackend` adapter from Python. Only between *installed* backends; requesting an uninstalled one raises `RuntimeError` with the matching `pip install` command. See [`../../user-manual/how-to/use-set-backend.md`](../../user-manual/how-to/use-set-backend.md).
+
+### `DynamicVariable` (Python) / `DynamicVariable<T>` (C++)
+
+The Phase 6 autograd surface: a `DynamicVariable` wraps a `DynamicTensor` with optional gradient tracking. Mirrors the C++ `tensor::autograd::DynamicVariable<T>`. Arithmetic operators (`+ - * /`) register backward closures on the Tape; `backward(loss)` walks the Tape to populate `.grad`. Python surface adds `sin` / `cos` / `sqrt` / `__truediv__` / `reduce_along_label` from Bundle B (PR #109).
+
+### `reduce_along_label`
+
+Single-axis sum reduction with autograd: `reduce_along_label(v, "i")` produces a tensor with axis `i` collapsed. The gradient is broadcast back along `i` per [`../../detailed-design/tensor-autograd.md`](../../detailed-design/tensor-autograd.md). Added in Bundle B (PR #109) to unblock the perspective bundle adjustment notebook.
+
+### cibuildwheel
+
+Multi-platform Python wheel builder. The project's [`cibuildwheel.yml`](../../../.github/workflows/cibuildwheel.yml) runs it across Linux x86_64 / macOS x86_64 / macOS arm64 / Windows x86_64 × CPython 3.9–3.13 = 20 wheels per release (post Phase 6 M6). Phase 6.5 triples this matrix when the companion projects ship.
+
+### Trusted publishing (OIDC)
+
+[PyPA trusted publishing](https://docs.pypi.org/trusted-publishers/) — GitHub Actions authenticates to PyPI via OIDC ID tokens, no API keys stored in repo secrets. The maintainer's one-time setup configures the trust on the PyPI project page. See [`../../design-guide/release-ceremony.md`](../../design-guide/release-ceremony.md) §3.
+
+### Notebook output gate
+
+The PR #118 CI step that fails the `validate` job if any `python/notebooks/*.ipynb` is committed with `execution_count: None` or zero output cells. Prevents the "source-only render" bug class that PR #117 caught. C++ tutorials are not gated because xeus-cpp execution requires conda. See [`../../design-guide/python-notebook-authoring.md`](../../design-guide/python-notebook-authoring.md).
+
+### Plotly MathJax v2 trap
+
+Plotly's `notebook_connected` renderer hard-codes `include_mathjax="cdn"`, which injects MathJax v2 alongside Jupyter Book's MathJax v3 page-level loader. The v2 script clobbers v3's typesetting; `$…$` math renders as raw `\(…\)` text. Workaround: monkey-patch `pio.to_html` to force `include_mathjax=False` (see [`../../design-guide/python-notebook-authoring.md`](../../design-guide/python-notebook-authoring.md) §2). Caught in PR #120.
+
+### Bundle Adjustment (BA)
+
+Non-linear optimisation problem from photogrammetry / multi-view geometry: given `N` 3D points and `V` cameras with noisy observations, jointly recover the camera parameters (rotation + translation + intrinsics) and the point positions that minimise the reprojection-error sum-of-squares. The project's `python/notebooks/04_python-bundle-adjustment-perspective.ipynb` covers the *partial* BA case (cameras only, points fixed) under perspective projection. Reference: Triggs et al., *Bundle Adjustment — A Modern Synthesis* (ICCV 1999); Hartley & Zisserman §18.
+
+### Multi-view geometry (MVG)
+
+The branch of computer vision that studies geometric constraints from multiple views of a scene. The named-axis surface fits naturally because the constraints (bifocal `F_{ij}` / trifocal `T_i^{jk}` / quadrifocal `Q^{ijkl}`) are multi-linear functions of view-indexed pixel coordinates — written directly as Einstein contractions in the project's `_tex` DSL. Anchor: Hartley & Zisserman, *Multiple View Geometry in Computer Vision*, 2nd ed.
+
+### Bifocal / Trifocal / Quadrifocal tensors
+
+| Tensor          | Index pattern                              | DOF (algebraic) | What it constrains |
+| --------------- | ------------------------------------------ | --------------- | ------------------ |
+| Bifocal `F_{ij}`     | `pix1 × pix2`                                  | 7 (det = 0)     | Epipolar geometry between two views (`x^T F x' = 0`). |
+| Trifocal `T_i^{jk}` | `pix1 × pix2 × pix3` (one covariant, two contravariant) | 18              | Joint constraint across three views. |
+| Quadrifocal `Q^{ijkl}` | `pix1 × pix2 × pix3 × pix4` (all contravariant) | 16             | Four-view constraint; learnable end-to-end as a notebook demo. |
+
+Each is a worked example of "the algebra is the named-axis contraction" — see `03_multifocal-tensors.ipynb` for the autograd-learned versions.
+
+### Perspective divide
+
+The non-linear map `(y¹, y², y³) -> (y¹/y³, y²/y³)` that takes camera-space 3D coordinates to image-space 2D pixel coordinates. Where named-axis autograd has to navigate division gradients in `python/notebooks/04_python-bundle-adjustment-perspective.ipynb`. Bundle B's `__truediv__` operator (PR #109) added the autograd-aware version.
+
+### Torus knot (2, 3)
+
+The (p, q) = (2, 3) torus knot — a closed 3D curve wrapping 2 times around the torus's symmetry axis and 3 times around the torus tube. The MVG demo (`03_multifocal-tensors.ipynb`) samples N=30 points along it to get a synthetic 3D scene that's visually richer than a random cube while staying numerically well-conditioned for the F/T/Q learning loop. Switched from a random cube in PR #110 (the "demo polish" bundle).
+
+### Reprojection error
+
+The 2D distance between (a) the projection of an estimated 3D point through an estimated camera and (b) the observed pixel coordinate. Squared and summed over all `N × V` point-camera pairs, it becomes the BA loss `L(theta, t)` in `04_python-bundle-adjustment-perspective.ipynb`. Reverse-mode autograd via `tensor.autograd` produces the gradient w.r.t. the camera parameters.
+
+### Reference (canonical) backend
+
+The `tensor::core::backend::reference::Backend` adapter — the pure-C++ implementation that every other `KernelBackend` adapter must agree with, element-wise, within tolerance. The "always-available" backend in Phase 6.5's extras-packaging design (ADR-0019). Default for the educational on-ramp.
+
+### Approval tolerances (numerical agreement)
+
+The project's two-tier tolerance discipline:
+
+- `1e-12` for `double` operations (the educational default).
+- `1e-5` for `float` operations (the WebGPU-backend-bound type).
+
+These appear in QO-1, QO-4, every cross-backend test, and every Python ↔ C++ parity test. Tighter than `1e-9` would force `long double` (not available on every platform); looser than `1e-5` would let `float` SIMD accumulator orderings drift.
+
+### Pages site
+
+GitHub Pages deployment of the Jupyter Book at <https://uyuutosa.github.io/tensor/>. Built by [`.github/workflows/deploy-book.yml`](../../../.github/workflows/deploy-book.yml) on every push to `develop` or `main`. The system's runtime per §6 Scenario 7.
+
+## Python-side name mirror
+
+The Python SDK's public symbols mirror the C++ concepts above. Where the Python name differs from the C++ name (because Python is rank-erased + lacks template-parameter notation), the table below resolves the mirror:
+
+| Python name                | C++ concept(s) it wraps                       | Where to read                                                                                            |
+| -------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `tensor.Axis`              | `tensor::core::Axis`                          | §`Axis` above; [`../../api-contract/python-public-surface.md` §2](../../api-contract/python-public-surface.md). |
+| `tensor.DynamicShape`      | `tensor::core::DynamicShape`                  | §`Shape` above; same.                                                                                    |
+| `tensor.DynamicTensor`     | `tensor::core::DynamicTensor<double>`         | §`Tensor` above; same.                                                                                   |
+| `tensor.DynamicTensorF32`  | `tensor::core::DynamicTensor<float>`          | Python-specific naming; F32 suffix indicates the C++ template parameter.                                |
+| `tensor.contract`          | `tensor::core::contract`                      | §`Contraction (Einstein-style)` above.                                                                   |
+| `tensor.from_numpy`        | (Python-only entry point; copies NumPy → `DynamicTensor`) | [`../../api-contract/python-public-surface.md` §2](../../api-contract/python-public-surface.md); [`../../detailed-design/python-sdk-binding-surface.md` §4](../../detailed-design/python-sdk-binding-surface.md). |
+| `tensor.autograd.DynamicVariable` | `tensor::autograd::DynamicVariable<double>` | §`Variable` above.                                                                                       |
+| `tensor.autograd.DynamicVariableF32` | `tensor::autograd::DynamicVariable<float>` | Same naming convention as `DynamicTensorF32`.                                                            |
+| `tensor.tex.parse`          | `tensor::tex::parse(s)`                       | §`_tex` UDL + §`Expression`.                                                                             |
+| `tensor.tex.Expression`     | `tensor::tex::Expression`                     | §`Expression`.                                                                                            |
+| `tensor.tex.Evaluator`      | `tensor::tex::Evaluator<double>`              | §`Evaluator`.                                                                                             |
+| `tensor.tex.EvaluatorF32`   | `tensor::tex::Evaluator<float>`               | Same F32 convention.                                                                                      |
+
+Phase 6.5 (planned) adds `tensor.set_backend`, `tensor.current_backend`, `tensor.list_available_backends` — see §`set_backend()` in the Phase 6 / Phase 6.5 section.
+
 ## Cross-references
 
 - §1 §G-8 (citability discipline) where this glossary plays a role: [`../01-introduction-and-goals/overview.md`](../01-introduction-and-goals/overview.md)

@@ -62,7 +62,9 @@ The library is laid out as a Hexagonal (Ports & Adapters) "lite" architecture pe
 | `tutorials/`             | (out of hexagon)  | 1 ✅              | Six Jupyter notebooks (xeus-cpp 0.10+ `xcpp20` kernel, with xeus-cling kept as legacy smoke for 00): 00 intro, 01 formula-is-the-program, 05 autograd-from-scratch, 06 webgpu-acceleration, 07 mlp-on-toy, 08 swappable-backends. | [0008](../09-decisions/0008-distribute-as-header-only-with-jupyter-tutorials.md), [0014](../09-decisions/0014-external-substrate-strategy.md) |
 | Jupyter Book site        | (out of hexagon)  | 4 (TOC ✅)        | Static site generated from `book/_toc.yml` referencing `tutorials/` + arc42 + detailed-design + reports; deployed to GitHub Pages on Pages-enable (maintainer-only). | [0008](../09-decisions/0008-distribute-as-header-only-with-jupyter-tutorials.md) |
 | `lyx-export/`            | **DrivingAdapter** | 1.5 ✅           | LyX module + Python translator that exports tensor-bearing `.lyx` documents to `_tex`-compatible source; golden-file CI smoke verifies the translator. | [0005](../09-decisions/0005-adopt-tex-lyx-as-authoring-surface.md) |
-| `python/`                | **DrivingAdapter** | 6 🚧 (M1 shipped) | Python SDK via nanobind. M1 scaffolds `pyproject.toml` + scikit-build-core + `_tensor_native` nanobind module with a smoke `hello()` surface. M2..M6 add `DynamicTensor` + arithmetic / `contract` + NumPy interop / autograd / `tex.Evaluator` / backend selection per the [Phase 6 impl-plan](../../impl-plans/2026-05-12_phase-6-python-sdk.md). | [0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md), [0009](../09-decisions/0009-adopt-ddd-ubiquitous-language-and-hexagonal-lite.md) |
+| `python/`                | **DrivingAdapter** | 6 ✅ (M1–M6 shipped) → 6.5 🚧 (deferred `set_backend()`) | Python SDK via nanobind. The `tensor` package wraps the C++ Domain end-to-end: `DynamicTensor` + `DynamicTensorF32` + arithmetic with Einstein-style broadcast (M2); `contract` + NumPy interop (M3); `tensor.autograd` with `DynamicVariable` + `dot` + `sum_all` + `backward` + `sgd_update` + activations `exp` / `log` / `relu` / `neg` / `sin` / `cos` / `sqrt` + `__truediv__` + `reduce_along_label` (M4 + Bundle B); `tensor.tex` with `parse` + `to_latex` + `Evaluator` / `EvaluatorF32` (M5); cibuildwheel matrix + PyPA trusted-publishing release infrastructure (M6). Runtime `tensor.set_backend()` between `reference` / `eigen` / `webgpu` is the Phase 6.5 deliverable, packaged via PEP-508 extras per [ADR-0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md). Boundary patterns: [`../../detailed-design/python-sdk-binding-surface.md`](../../detailed-design/python-sdk-binding-surface.md). | [0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md), [0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md), [0009](../09-decisions/0009-adopt-ddd-ubiquitous-language-and-hexagonal-lite.md) |
+| `python/extras/` (planned for Phase 6.5) | **DrivingAdapter** (companion projects) | 6.5 🚧 | Two companion PyPI distributions under the same `tensor/` PEP-420 namespace: `tensor-named-axis-eigen` and `tensor-named-axis-webgpu`. Each ships only the matching `_tensor_native_<name>.so` and declares `tensor-named-axis==<exact-version>` as a runtime dep. The base distribution's `[project.optional-dependencies]` (`eigen` / `webgpu` / `all`) pulls them in. | [0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md) |
+| `huggingface/space/`     | **DrivingAdapter** (out-of-hexagon adapter to a hosted demo) | 6 ✅ (scaffold + `deploy.sh`) | Gradio app (three tabs: `tex.Evaluator`, named-axis broadcast, autograd training loop) that exhibits the Python SDK on HuggingFace Spaces without local install. Source-of-truth in-tree; canonical deploy target is a separate `huggingface.co/spaces/<user>/tensor-named-axis-demo` Git remote. | [0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md) |
 
 **Cross-cutting GoF patterns** named where they apply (per ADR-0009): Composite for expression trees, Visitor for AST traversals (parse / WGSL codegen / LaTeX render / backward), Strategy for `KernelBackend` selection, Command for autograd tape entries, Bridge to keep the named-axis runtime and NTTP fast paths over a single underlying kernel implementation.
 
@@ -78,6 +80,47 @@ The DSL is authoritative; this is the prose mirror, expressed in hexagonal direc
 - `lyx-export/` (DrivingAdapter) **exports** LyX content into the `_tex` DSL of `tensor::tex` — adapter-to-adapter via Domain only, never directly.
 
 **The single hard rule (ADR-0009 + ADR-0011)**: a header under `include/tensor/core/` that is not `concepts.hpp` and not under `include/tensor/core/backend/<adapter>/` may not `#include` anything from `include/tensor/{tex,autograd}/`; and no header under `include/tensor/core/backend/<adapter>/` may include from another adapter. CI enforces this; see [`../../design-guide/architectural-discipline.md`](../../design-guide/architectural-discipline.md).
+
+**Enforcement examples** — the exact `grep` invocations that catch a violation (also recorded in [`../../design-guide/architectural-discipline.md`](../../design-guide/architectural-discipline.md) §5):
+
+```bash
+# Core depending on autograd / tex — must return nothing.
+grep -nE '#include[ ]+<tensor/(autograd|tex)' \
+    include/tensor/core/*.hpp include/tensor/core/*/*.hpp \
+    | grep -v include/tensor/core/concepts.hpp
+
+# Adapter depending on a sibling adapter — must return nothing.
+for adapter in reference eigen webgpu; do
+  others=$(echo "reference eigen webgpu" | tr ' ' '\n' | grep -v $adapter | paste -sd'|' -)
+  grep -nE "#include[ ]+<tensor/core/backend/($others)/" \
+      include/tensor/core/backend/$adapter/*.hpp
+done
+
+# autograd depending on tex (or vice-versa) — must return nothing.
+grep -nE '#include[ ]+<tensor/tex' include/tensor/autograd/*.hpp
+grep -nE '#include[ ]+<tensor/autograd' include/tensor/tex/*.hpp
+```
+
+When any of these returns a line, the violation must be fixed before merge (per OC-3's PR-time discipline). A future cycle may package these into a `tools/check-hexagon.sh` script and add it to the CI lint workflow alongside `tools/check-vendored.sh`.
+
+### Container ownership table
+
+Every container in §5's main table maps to exactly one source directory under the repo root. Lookup table for contributors landing in unfamiliar code:
+
+| Container                        | Source directory                                                            | Test directory                                 |
+| -------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------- |
+| `tensor::core`                   | `include/tensor/core/`                                                       | `tests/test_core_*.cpp`, `tests/test_dynamic_*.cpp`, `tests/test_typed_tensor.cpp`, `tests/test_label_tag.cpp`, `tests/test_axis_shape.cpp`, `tests/test_contract.cpp`, etc. |
+| `tensor::autograd`               | `include/tensor/autograd/`                                                   | `tests/test_autograd_*.cpp`                    |
+| `tensor::tex`                    | `include/tensor/tex/`                                                        | `tests/test_tex_*.cpp`, `tests/test_evaluator*.cpp` |
+| `tensor::core::backend::reference` | `include/tensor/core/backend/reference/`                                    | implicit (other tests run against it as canonical) |
+| `tensor::core::backend::eigen`   | `include/tensor/core/backend/eigen/`                                         | `tests/test_eigen_backend.cpp`                 |
+| `tensor::core::backend::webgpu`  | `include/tensor/core/backend/webgpu/`                                        | `tests/test_webgpu_backend.cpp`                |
+| `python/`                        | `python/src/`, `python/tensor/`, `python/CMakeLists.txt`                     | `python/tests/test_*.py`                       |
+| `python/extras/` (Phase 6.5 planned) | `python/extras/{eigen,webgpu}/`                                          | `python/tests/test_backend_parity.py`          |
+| `huggingface/space/`             | `huggingface/space/`                                                         | manual smoke via `python app.py` locally       |
+| `lyx-export/`                    | `lyx-export/`                                                                | `lyx-export/tests/`, golden-file CI            |
+| Jupyter Book site                | `book/` + `book/_toc.yml` + `book/stage.sh`                                  | manual `jupyter-book build book` smoke         |
+| CI workflows                     | `.github/workflows/{ci,deploy-book,notebook-ci,lyx-export-ci,python-wheel-smoke,cibuildwheel}.yml` | self-testing                          |
 
 ## Why this decomposition
 

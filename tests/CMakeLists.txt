@@ -27,6 +27,8 @@ add_executable(tensor_tests
     test_autograd_trig_sqrt.cpp
     test_autograd_div.cpp
     test_autograd_reduce.cpp
+    test_tex_static.cpp
+    test_tex_program.cpp
 )
 
 target_link_libraries(tensor_tests
@@ -58,3 +60,22 @@ endif()
 
 include(doctest)
 doctest_discover_tests(tensor_tests)
+
+# Compile-time rejections of tensor::tex::ct: each file must fail to compile
+# with the diagnostic named on its "// EXPECT:" line (00_control must compile).
+# The driver invokes the compiler with GCC/Clang flags (-std=c++20
+# -fsyntax-only), so these tests are registered for those compilers only.
+file(GLOB TENSOR_COMPILE_FAIL_SOURCES CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/*.cpp")
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(TENSOR_COMPILE_FAIL_SOURCES "")
+endif()
+foreach(src IN LISTS TENSOR_COMPILE_FAIL_SOURCES)
+    get_filename_component(name "${src}" NAME_WE)
+    add_test(NAME "compile_fail.${name}"
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DCXX=${CMAKE_CXX_COMPILER}"
+                     "-DINC=${PROJECT_SOURCE_DIR}/include"
+                     "-DSRC=${src}"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/check.cmake")
+endforeach()

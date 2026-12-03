@@ -51,6 +51,16 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+# Phase 6.5 / ADR-0019 — PEP-508 extras for runtime backend selection.
+# The default install (no extras) ships reference only (~5 MB wheel).
+# Each extra pulls in a companion distribution that adds its
+# `_tensor_native_<backend>.so` to the shared `tensor/` PEP-420
+# namespace package; `tensor.set_backend("<backend>")` then switches
+# the active adapter at runtime.
+reference = []  # explicit alias for the default (no-op)
+eigen = ["tensor-named-axis-eigen==0.2.0"]
+webgpu = ["tensor-named-axis-webgpu==0.2.0"]
+all = ["tensor-named-axis[eigen,webgpu]"]
 
 [project.urls]
 Homepage = "https://github.com/uyuutosa/tensor"
@@ -80,6 +90,7 @@ skip = ["*-musllinux_*", "*-win32", "*-manylinux_i686"]
 build-verbosity = 1
 test-command = 'python -c "import tensor; print(tensor.__version__); assert tensor.hello() == \"hello from tensor::core\""'
 
-# Linux: manylinux2014 image is enough for C++20 with devtoolset-11.
+# Linux: manylinux_2_28 (GCC 12+). The older manylinux2014 image made the
+# wheel test install numpy from source, which needs GCC >= 10.3.
 [tool.cibuildwheel.linux]
-manylinux-x86_64-image = "manylinux2014"
+manylinux-x86_64-image = "manylinux_2_28"

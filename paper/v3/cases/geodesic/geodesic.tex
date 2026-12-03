@@ -1,0 +1,79 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[a4paper,margin=22mm]{geometry}
+\date{}
+\begin{document}
+\title{Light rays around a rotating black hole, from the metric to the Christoffel symbols}
+\maketitle
+\begin{abstract}
+Light rays pass a rotating black hole. The metric, its derivative, the Christoffel symbols and the geodesic equation are written with their indices; the document is compiled, the indices are checked, and the figure is drawn from its results.
+\end{abstract}
+\section{Conditions}
+Indices renamed into each other are of one kind: $c,i,j,k,l,p,q\in\mathrm{spacetime}$.
+
+The black hole has mass $M\leftarrow1$ and spin $a\leftarrow0.0$. Rays $n$ start at $x_{n,k}\leftarrow\text{start\_x.csv}$ with the direction $v_{n,k}\leftarrow\text{start\_u.csv}$ in space.
+
+\section{Notation}
+The Minkowski metric is $\mathrm{Eta}_{p,q}\leftarrow\text{eta.csv}$; written under other indices, as $\mathrm{Eta}_{k,l}$, it is the same matrix along other axes. $\delta$ is the Kronecker delta. $\sigma_{k}\leftarrow\text{space.csv}$, $\tau_{p}\leftarrow\text{time.csv}$, $\mathrm{zp}_{p}\leftarrow\text{axis.csv}$, $\mathrm{Pl}_{p,k}\leftarrow\text{plane.csv}$, $\mathrm{Tu}_{p,k}\leftarrow\text{turn.csv}$ pick components. The difference stencil is $f_{g}\leftarrow\text{offset.csv}$, $w_{g}\leftarrow\text{weight.csv}$ with step $d\leftarrow0.002$, its centre $C_{c,g}\leftarrow\text{centre.csv}$; the tableau of DOP853 is $\mathrm{A}_{s,m}\leftarrow\text{butcher\_a.csv}$, $b_{m}\leftarrow\text{butcher\_b.csv}$ with $h\leftarrow0.1$. We start from $K_{n,m,k}\leftarrow0$ and $L_{n,m,k}\leftarrow0$.
+\section{Initial velocity}
+The time component follows from the light condition $g_{pq}u^{p}u^{q}$ being zero; it depends on the spin, so it is computed here:
+\[\mathrm{ho}_{n}=\sum_{k}\sigma_{k}x_{n,k}x_{n,k}-a a\]
+\[\mathrm{zo}_{n}=\sum_{k}\mathrm{zp}_{k}x_{n,k}\]
+\[\mathrm{yo}_{n}=\frac{1}{2}\left(\mathrm{ho}_{n}+\sqrt{\mathrm{ho}_{n}\mathrm{ho}_{n}+4a a\mathrm{zo}_{n}\mathrm{zo}_{n}}\right)\]
+\[\mathrm{ro}_{n}=\sqrt{\mathrm{yo}_{n}}\]
+\[\mathrm{Ho}_{n}=\frac{M\mathrm{ro}_{n}\mathrm{yo}_{n}}{\mathrm{yo}_{n}\mathrm{yo}_{n}+a a\mathrm{zo}_{n}\mathrm{zo}_{n}}\]
+\[\mathrm{eo}_{n,p}=\sum_{k}\left(\mathrm{ro}_{n}\mathrm{Pl}_{p,k}+a\mathrm{Tu}_{p,k}\right)x_{n,k}\]
+\[\mathrm{lo}_{n,p}=\frac{\mathrm{eo}_{n,p}}{\mathrm{yo}_{n}+a a}+\frac{\mathrm{zo}_{n}\mathrm{zp}_{p}}{\mathrm{ro}_{n}}\]
+\[\mathrm{so}_{n}=\sum_{k}\mathrm{lo}_{n,k}v_{n,k}\]
+\[\mathrm{Vo}_{n}=\sum_{k}v_{n,k}v_{n,k}\]
+\[\mathrm{Qa}_{n}=2\mathrm{Ho}_{n}-1\]
+\[\mathrm{Qb}_{n}=4\mathrm{Ho}_{n}\mathrm{so}_{n}\]
+\[\mathrm{Qc}_{n}=\mathrm{Vo}_{n}+2\mathrm{Ho}_{n}\mathrm{so}_{n}\mathrm{so}_{n}\]
+\[\mathrm{ut}_{n}=\frac{-\mathrm{Qb}_{n}-\sqrt{\mathrm{Qb}_{n}\mathrm{Qb}_{n}-4\mathrm{Qa}_{n}\mathrm{Qc}_{n}}}{2\mathrm{Qa}_{n}}\]
+\[u_{n,k}=v_{n,k}+\mathrm{ut}_{n}\tau_{k}\]
+\section{Geodesics}
+\begin{enumerate}
+\item For $t=1,\ldots,600$:
+\begin{enumerate}
+\item For each stage $s=1,\ldots,12$:
+
+\[Y_{n,k}=x_{n,k}+h\sum_{m}\mathrm{A}_{s,m}K_{n,m,k}\]
+\[V_{n,k}=u_{n,k}+h\sum_{m}\mathrm{A}_{s,m}L_{n,m,k}\]
+\[X_{n,c,g,k}=Y_{n,k}+d f_{g}\delta_{c,k}\]
+\[\rho_{n,c,g}=\sum_{k}\sigma_{k}X_{n,c,g,k}X_{n,c,g,k}-a a\]
+\[z_{n,c,g}=\sum_{k}\mathrm{zp}_{k}X_{n,c,g,k}\]
+\[y_{n,c,g}=\frac{1}{2}\left(\rho_{n,c,g}+\sqrt{\rho_{n,c,g}\rho_{n,c,g}+4a a z_{n,c,g}z_{n,c,g}}\right)\]
+\[r_{n,c,g}=\sqrt{y_{n,c,g}}\]
+\[H_{n,c,g}=\frac{M r_{n,c,g}y_{n,c,g}}{y_{n,c,g}y_{n,c,g}+a a z_{n,c,g}z_{n,c,g}}\]
+\[e_{n,c,g,p}=\sum_{k}\left(r_{n,c,g}\mathrm{Pl}_{p,k}+a\mathrm{Tu}_{p,k}\right)X_{n,c,g,k}\]
+\[\ell_{n,c,g,p}=\tau_{p}+\frac{e_{n,c,g,p}}{y_{n,c,g}+a a}+\frac{z_{n,c,g}\mathrm{zp}_{p}}{r_{n,c,g}}\]
+The metric is $\eta_{pq}+2H\ell_p\ell_q$; its derivative along $c$:
+\[G_{n,c,g,p,q}=\mathrm{Eta}_{p,q}+2H_{n,c,g}\ell_{n,c,g,p}\ell_{n,c,g,q}\]
+\[D_{n,c,p,q}=\frac{1}{d}\sum_{g}w_{g}G_{n,c,g,p,q}\]
+The Christoffel symbols of the first kind, then the inverse metric and $\Gamma^k_{ij}$:
+\[\Omega_{n,l,i,j}=\frac{1}{2}\left(D_{n,i,j,l}+D_{n,j,i,l}-D_{n,l,i,j}\right)\]
+\[\mathrm{Hc}_{n}=\sum_{c,g}C_{c,g}H_{n,c,g}\]
+\[\phi_{n,k}=\sum_{c,g,p}C_{c,g}\mathrm{Eta}_{k,p}\ell_{n,c,g,p}\]
+\[\psi_{n,l}=\sum_{c,g,q}C_{c,g}\mathrm{Eta}_{l,q}\ell_{n,c,g,q}\]
+\[g_{n,k,l}=\mathrm{Eta}_{k,l}-2\mathrm{Hc}_{n}\phi_{n,k}\psi_{n,l}\]
+\[\Gamma_{n,k,i,j}=\sum_{l}g_{n,k,l}\Omega_{n,l,i,j}\]
+The geodesic equation:
+\[K_{n,s,k}\leftarrow V_{n,k}\]
+\[L_{n,s,k}\leftarrow-\sum_{i,j}\Gamma_{n,k,i,j}V_{n,i}V_{n,j}\]
+\end{enumerate}
+
+Take the step and record the rays:
+
+\[x_{n,k}\leftarrow x_{n,k}+h\sum_{m}b_{m}K_{n,m,k}\]
+\[u_{n,k}\leftarrow u_{n,k}+h\sum_{m}b_{m}L_{n,m,k}\]
+\[x_{n,k}\rightarrow\text{path.csv}\]
+\[u_{n,k}\rightarrow\text{speed.csv}\]
+\end{enumerate}
+\section{Result}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\linewidth]{geodesic.png}
+\caption{Light rays from the right, in the equatorial plane; the disc is the horizon.}
+\end{figure}
+\end{document}

@@ -121,7 +121,17 @@ void bind_dynamic_tensor(nb::module_& m, char const* py_name)
 {
     using DT = DynamicTensor<T>;
 
-    nb::class_<DT>(m, py_name)
+    // Phase 6.5 NB: nanobind 2.12 does not have pybind11's
+    // `py::module_local()` feature; nanobind's type registry is
+    // global per process. As a consequence, two backend extensions
+    // (`_tensor_native.so` + `_tensor_native_eigen.so`) cannot coexist
+    // in the same Python process — the second `import` warns about
+    // duplicate registration and the second module's class bindings
+    // fall through. The Python adapter (`tensor/__init__.py`) detects
+    // this at `import tensor` time and lazy-loads only ONE backend per
+    // process; switching requires reinstalling the matching extra in
+    // a fresh process. See `docs/arc42/11-risks/overview.md` R-P6.5.5.
+    nb::class_<DT>(m, py_name, nb::is_final())
         .def(nb::init<>())
         .def(nb::init<DynamicShape>(), "shape"_a)
         .def(nb::init<DynamicShape, std::vector<T>>(),
@@ -228,15 +238,34 @@ void bind_dynamic_variable(nb::module_& m, char const* py_name) {
 
 }  // anonymous namespace
 
-NB_MODULE(_tensor_native, m) {
+// Phase 6.5 / ADR-0019: the module name is parameterised at compile time
+// via the `-DTENSOR_NB_MODULE_NAME=<name>` flag from python/CMakeLists.txt.
+// Default is `_tensor_native` for backward compatibility with the
+// reference-only Phase 6 build; the eigen / webgpu wheels override to
+// `_tensor_native_eigen` / `_tensor_native_webgpu` so all three can
+// coexist under the same `tensor/` PEP-420 namespace package.
+#ifndef TENSOR_NB_MODULE_NAME
+#define TENSOR_NB_MODULE_NAME _tensor_native
+#endif
+
+// Likewise the backend-name string the Python `set_backend()` machinery
+// inspects via `<module>.__backend__`. Defaults to "reference" on the
+// legacy reference build.
+#ifndef TENSOR_KERNEL_BACKEND_NAME
+#define TENSOR_KERNEL_BACKEND_NAME "reference"
+#endif
+
+NB_MODULE(TENSOR_NB_MODULE_NAME, m) {
     m.doc() =
-        "tensor Python SDK — native nanobind extension (P6.M3). "
-        "Adds `contract` (named-axis Einstein-sum) + NumPy interop "
-        "(from_numpy / .numpy()) on top of M2's `DynamicTensor` + four "
-        "arithmetic operators. Subsequent milestones add autograd (M4), "
-        "`tex.Evaluator` (M5), and runtime backend selection (M6).";
+        "tensor Python SDK — native nanobind extension. "
+        "Phase 6 (M1-M6) shipped: `DynamicTensor`, arithmetic, `contract`, "
+        "NumPy interop, `autograd`, `tex`. Phase 6.5 adds runtime backend "
+        "selection (`set_backend()`); the C++ side here exports its "
+        "backend identity as `__backend__` for the Python adapter to "
+        "route on.";
 
     m.attr("__version__") = "0.1.0+dev";
+    m.attr("__backend__") = TENSOR_KERNEL_BACKEND_NAME;
 
     m.def("hello",
           []() -> char const* { return "hello from tensor::core"; },
@@ -244,6 +273,8 @@ NB_MODULE(_tensor_native, m) {
           "work?` diagnostic.");
 
     // ── Axis ──────────────────────────────────────────────────────────
+    // module_local() per Phase 6.5 / ADR-0019 (see bind_dynamic_tensor
+    // comment above for the same rationale).
     nb::class_<Axis>(m, "Axis")
         .def("__init__",
              [](Axis* self, std::string label, std::size_t extent) {

@@ -1,26 +1,34 @@
 name: Build wheels + publish to PyPI
 
-# Multi-platform wheel build for the Python SDK + tag-triggered PyPI
-# publish. Single workflow because cross-workflow artefact sharing is
-# fiddly; the build_* jobs upload wheels as workflow artefacts, and
-# publish_to_pypi gates on tag-push + downloads them in the same run.
+# Multi-platform, multi-backend wheel build for the Python SDK + tag-
+# triggered PyPI publish. Single workflow because cross-workflow
+# artefact sharing is fiddly; the build_* jobs upload wheels as workflow
+# artefacts, and publish_to_pypi gates on tag-push + downloads them in
+# the same run.
 #
-# Platforms:
-#   - Linux x86_64 (ubuntu-latest, manylinux2014)
-#   - macOS x86_64 (macos-13)
-#   - macOS arm64  (macos-14 / Apple Silicon)
-#   - Windows x86_64 (windows-latest, MSVC)
-# CPython 3.9 – 3.13.
+# Phase 6 (M6): one backend (reference). 4 OS/arch × 5 CPython = 20 wheels.
+# Phase 6.5 (M3 / ADR-0019): three backends (reference / eigen / webgpu)
+# via PEP-508 extras. Companion projects under `python/extras/` each
+# carry their own pyproject.toml; this workflow builds all three.
+#
+# Matrix shape (Phase 6.5):
+#   - reference: 4 OS/arch × 5 CPython = 20 wheels (the base distribution
+#     `tensor-named-axis`).
+#   - eigen:     4 OS/arch × 5 CPython = 20 wheels
+#     (companion `tensor-named-axis-eigen`).
+#   - webgpu:    not built as wheels yet (no Dawn build step); sdist
+#     only (companion `tensor-named-axis-webgpu`).
+#   = 40 wheels per release.
 #
 # Triggers:
-#   - manual dispatch (smoke-test the matrix before tagging)
-#   - on tag matching v* or semver-like — feeds publish_to_pypi
+#   - manual dispatch (smoke-test the matrix before tagging).
+#   - on tag matching v* or semver-like — feeds publish_to_pypi.
 #
 # Trusted publishing (OIDC) is used for the PyPI upload — the maintainer
-# must enable the trusted-publisher policy on the PyPI project page
-# (PyPI → tensor-named-axis → Settings → Publishing → Add → GitHub →
-# uyuutosa/tensor + workflow file `cibuildwheel.yml`) before the first
-# tag-triggered upload succeeds.
+# must enable the trusted-publisher policy on each of the THREE PyPI
+# project pages (tensor-named-axis / tensor-named-axis-eigen /
+# tensor-named-axis-webgpu) before the first tag-triggered upload
+# succeeds.
 
 on:
   workflow_dispatch:
@@ -34,20 +42,50 @@ permissions:
 
 jobs:
   build_wheels:
-    name: ${{ matrix.os }} / ${{ matrix.arch }}
+    name: ${{ matrix.backend }} / ${{ matrix.os }} / ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # ── reference (the base `tensor-named-axis` distribution) ──
+          - backend: reference
+            project_dir: '.'
+            os: ubuntu-latest
             arch: x86_64
-          - os: macos-13
+          - backend: reference
+            project_dir: '.'
+            os: macos-15-intel
             arch: x86_64
-          - os: macos-14
+          - backend: reference
+            project_dir: '.'
+            os: macos-15
             arch: arm64
-          - os: windows-latest
+          - backend: reference
+            project_dir: '.'
+            os: windows-latest
             arch: AMD64
+          # ── eigen (`tensor-named-axis-eigen` companion) ──
+          - backend: eigen
+            project_dir: './python/extras/tensor-named-axis-eigen'
+            os: ubuntu-latest
+            arch: x86_64
+          - backend: eigen
+            project_dir: './python/extras/tensor-named-axis-eigen'
+            os: macos-15-intel
+            arch: x86_64
+          - backend: eigen
+            project_dir: './python/extras/tensor-named-axis-eigen'
+            os: macos-15
+            arch: arm64
+          - backend: eigen
+            project_dir: './python/extras/tensor-named-axis-eigen'
+            os: windows-latest
+            arch: AMD64
+          # webgpu wheels are not built yet: nothing in this workflow
+          # provides Dawn to the wheel build (find_package(Dawn) fails on
+          # every OS). The webgpu companion ships as an sdist until a
+          # Dawn build step exists.
 
     steps:
       - uses: actions/checkout@v4
@@ -57,28 +95,101 @@ jobs:
         with:
           python-version: "3.11"
 
+      # ── Backend-specific system-dep bootstrap ──────────────────────
+      # The companion projects' `[tool.cibuildwheel] before-all` hooks
+      # are intended for inside-the-container install steps. These
+      # workflow-level steps run on the runner OS itself and prepare
+      # the toolchain that cibuildwheel will use to compile against.
+
+      - name: Install Eigen3 system dep (Linux host)
+        if: matrix.backend == 'eigen' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libeigen3-dev
+
+      - name: Install Eigen3 system dep (macOS host)
+        if: matrix.backend == 'eigen' && runner.os == 'macOS'
+        run: brew install eigen
+
+      - name: Install Dawn system deps (Linux / webgpu)
+        if: matrix.backend == 'webgpu' && runner.os == 'Linux'
+        run: |
+          # Dawn's vcpkg port enables {gl, gles, vulkan, x11} by default
+          # on Linux. The X11 + Mesa dev headers are needed at compile
+          # time; vulkan-headers and vulkan-utility-libraries arrive via
+          # vcpkg itself (per Dawn's `vulkan` feature deps).
+          # libx11-xcb-dev provides X11/Xlib-xcb.h that Dawn includes
+          # for its X11-XCB bridge surface.
+          # mesa-vulkan-drivers ships lavapipe (software Vulkan ICD) so
+          # the wheel-smoke test on the GPU-less runner can still
+          # bring up a Dawn instance.
+          sudo apt-get update
+          sudo apt-get install -y \
+              libx11-dev libx11-xcb-dev libxcb1-dev \
+              libxext-dev libxrandr-dev \
+              libxcursor-dev libxinerama-dev libxi-dev \
+              mesa-common-dev libgl1-mesa-dev libglu1-mesa-dev \
+              mesa-vulkan-drivers libvulkan1 \
+              pkg-config
+
+      - name: Install Eigen3 (Windows host, vcpkg)
+        if: matrix.backend == 'eigen' && runner.os == 'Windows'
+        # Outside the checkout: the repo's vcpkg.json would put vcpkg in
+        # manifest mode, which refuses a named package.
+        working-directory: ${{ runner.temp }}
+        run: vcpkg install eigen3:x64-windows
+
+      - name: Verify Dawn system deps (macOS / webgpu)
+        if: matrix.backend == 'webgpu' && runner.os == 'macOS'
+        run: |
+          # Dawn on macOS uses Metal (no extra system deps beyond Xcode).
+          # The Metal framework ships with the runner image. Vcpkg's
+          # Dawn port handles abseil and tint-tools.
+          xcrun --show-sdk-version
+
       - name: Build wheels
         uses: pypa/cibuildwheel@v2.21.3
+        with:
+          package-dir: ${{ matrix.project_dir }}
         env:
           CIBW_ARCHS: ${{ matrix.arch }}
           # CPython 3.9 – 3.13; skip PyPy, musllinux, 32-bit.
           CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
           CIBW_SKIP: "*-musllinux_* *-win32 *-manylinux_i686"
-          # Verbose build so failures point at the offending compile.
           CIBW_BUILD_VERBOSITY: 1
-          # Smoke: import the wheel + call hello() to verify the
-          # nanobind extension is actually loaded.
-          CIBW_TEST_COMMAND: 'python -c "import tensor; print(tensor.__version__); assert tensor.hello() == \"hello from tensor::core\""'
+          # vcpkg-manifest features are opt-in. Forward the `webgpu`
+          # feature into the cibuildwheel container so vcpkg installs
+          # Dawn (the WebGPU substrate) for that lane only.
+          CIBW_ENVIRONMENT: ${{ matrix.backend == 'webgpu' && 'VCPKG_MANIFEST_FEATURES=webgpu' || '' }}
+          # nanobind needs aligned deallocation (macOS 10.13+); cibuildwheel's
+          # x86_64 default target is 10.9.
+          CIBW_ENVIRONMENT_MACOS: ${{ matrix.arch == 'x86_64' && 'MACOSX_DEPLOYMENT_TARGET=10.15' || '' }}
+          # Eigen3Config.cmake from the vcpkg step above.
+          CIBW_ENVIRONMENT_WINDOWS: ${{ matrix.backend == 'eigen' && 'CMAKE_PREFIX_PATH=C:/vcpkg/installed/x64-windows' || '' }}
+          # Smoke command tailored per backend: reference verifies
+          # hello(); eigen / webgpu verify their backend shows up in
+          # list_available_backends(). The eigen / webgpu test commands
+          # are set in the companion project's [tool.cibuildwheel].
+          # The base's smoke command is set here for the reference path.
+          CIBW_TEST_COMMAND: ${{ matrix.backend == 'reference' && 'python -c "import tensor; print(tensor.__version__); assert tensor.hello() == \"hello from tensor::core\""' || '' }}
 
       - name: Upload wheels as workflow artefact
         uses: actions/upload-artifact@v4
         with:
-          name: wheels-${{ matrix.os }}-${{ matrix.arch }}
-          path: ./wheelhouse/*.whl
+          name: wheels-${{ matrix.backend }}-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ matrix.project_dir }}/wheelhouse/*.whl
 
   build_sdist:
-    name: Source distribution
+    name: Source distribution (${{ matrix.backend }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: reference
+            project_dir: '.'
+          - backend: eigen
+            project_dir: './python/extras/tensor-named-axis-eigen'
+          - backend: webgpu
+            project_dir: './python/extras/tensor-named-axis-webgpu'
     steps:
       - uses: actions/checkout@v4
 
@@ -91,13 +202,18 @@ jobs:
         run: python -m pip install build
 
       - name: Build sdist
-        run: python -m build --sdist
+        run: |
+          cd "${{ matrix.project_dir }}"
+          python -m build --sdist --outdir ../../dist || python -m build --sdist
 
       - name: Upload sdist as workflow artefact
         uses: actions/upload-artifact@v4
         with:
-          name: sdist
-          path: ./dist/*.tar.gz
+          name: sdist-${{ matrix.backend }}
+          path: |
+            ${{ matrix.project_dir }}/dist/*.tar.gz
+            dist/*.tar.gz
+          if-no-files-found: warn
 
   publish_to_pypi:
     name: Publish to PyPI
@@ -109,11 +225,15 @@ jobs:
     permissions:
       contents: read
       id-token: write   # required for PyPA trusted publishing (OIDC)
+    # Phase 6.5: separate environments per distribution would be ideal
+    # but PyPA trusted publishing routes the workflow_file → project
+    # mapping by metadata, not environment. Single `pypi` environment
+    # configured at the maintainer-side once for each project.
     environment:
       name: pypi
       url: https://pypi.org/p/tensor-named-axis
     steps:
-      - name: Download all wheels + sdist
+      - name: Download all wheels + sdists
         uses: actions/download-artifact@v4
         with:
           path: ./dist

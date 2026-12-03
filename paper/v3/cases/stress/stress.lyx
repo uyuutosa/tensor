@@ -1,0 +1,500 @@
+#LyX file created by tex2lyx 2.3
+\lyxformat 544
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+
+
+\end_preamble
+\use_default_options false
+\maintain_unincluded_children false
+\language english
+\language_package none
+\inputencoding auto
+\fontencoding default
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 0
+\bibtex_command default
+\index_command default
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize a4paper
+\use_geometry true
+\use_package amsmath 2
+\use_package amssymb 0
+\use_package cancel 0
+\use_package esint 1
+\use_package mathdots 0
+\use_package mathtools 0
+\use_package mhchem 0
+\use_package stackrel 0
+\use_package stmaryrd 0
+\use_package undertilde 0
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date true
+\justification true
+\use_refstyle 0
+\use_minted 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle default
+\tracking_changes false
+\output_changes false
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\end_header
+
+\begin_body
+
+\begin_layout Title
+Force balance of a tokamak equilibrium as the divergence of the stress tensor
+\end_layout
+
+\begin_layout Abstract
+The flux of the free-boundary equilibrium is checked with a different equation from the one that produced it: the covariant divergence of the pressure and Maxwell stress tensor, with Christoffel symbols made from the metric. The document is compiled, the indices are checked, and the figure is drawn from its results. 
+\end_layout
+
+\begin_layout Section
+Conditions
+\end_layout
+
+\begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $e,i,j,k,l,p,q\in\mathrm{space}$
+\end_inset
+
+.
+\end_layout
+
+
+\begin_layout Standard
+The pressure is multiplied by 
+\begin_inset Formula $\alpha\leftarrow1.0$
+\end_inset
+
+; only the value one is in balance. The plasma current is 
+\begin_inset Formula $\mathrm{Ip}\leftarrow0.0833333$
+\end_inset
+
+, the flux on the magnetic axis 
+\begin_inset Formula $\lambda\leftarrow0.856932$
+\end_inset
+
+ and on the separatrix 
+\begin_inset Formula $\nu\leftarrow0.401077$
+\end_inset
+
+, the vacuum toroidal field 
+\begin_inset Formula $\mathrm{Fo}\leftarrow24$
+\end_inset
+
+ and the constant 
+\begin_inset Formula $\mu\leftarrow12.566370614359172$
+\end_inset
+
+. 
+\end_layout
+
+\begin_layout Section
+Data
+\end_layout
+
+\begin_layout Standard
+The flux 
+\begin_inset Formula $\psi_{r,z}\leftarrow\text{psi.csv}$
+\end_inset
+
+ of the equilibrium paper is on the grid 
+\begin_inset Formula $\mathrm{Rg}_{r}\leftarrow\text{grid\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{Zg}_{z}\leftarrow\text{grid\_z.csv}$
+\end_inset
+
+ with the weights 
+\begin_inset Formula $\mathrm{wr}_{r}\leftarrow\text{weight\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{wz}_{z}\leftarrow\text{weight\_z.csv}$
+\end_inset
+
+, the modes 
+\begin_inset Formula $m_{a}\leftarrow\text{modes.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $n_{b}\leftarrow\text{modes.csv}$
+\end_inset
+
+ and 
+\begin_inset Formula $\eta_{a}\leftarrow\text{halves.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\zeta_{b}\leftarrow\text{halves.csv}$
+\end_inset
+
+. The points 
+\begin_inset Formula $y_{s,k}\leftarrow\text{points.csv}$
+\end_inset
+
+ are in cylindrical coordinates, shifted by 
+\begin_inset Formula $\mathrm{Sh}_{o,k}\leftarrow\text{shift.csv}$
+\end_inset
+
+ with weights 
+\begin_inset Formula $\mathrm{Wo}_{o,e}\leftarrow\text{shift\_weight.csv}$
+\end_inset
+
+, centre 
+\begin_inset Formula $\mathrm{Co}_{o}\leftarrow\text{shift\_centre.csv}$
+\end_inset
+
+ and step 
+\begin_inset Formula $h\leftarrow0.01$
+\end_inset
+
+. 
+\begin_inset Formula $\mathrm{er}_{k}\leftarrow\text{er.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{ez}_{k}\leftarrow\text{ez.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{pi}_{i}\leftarrow\text{ep.csv}$
+\end_inset
+
+ pick components; 
+\begin_inset Formula $\mathrm{fl}_{p,q}\leftarrow\text{flat.csv}$
+\end_inset
+
+ and 
+\begin_inset Formula $\mathrm{ph}_{p,q}\leftarrow\text{phi.csv}$
+\end_inset
+
+ are parts of the metric. A variable written under other indices, as 
+\begin_inset Formula $\mathrm{fl}_{i,j}$
+\end_inset
+
+, is the same values along other axes, and 
+\begin_inset Formula $\delta$
+\end_inset
+
+ is the Kronecker delta. 
+\end_layout
+
+\begin_layout Section
+Profiles
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[\mathrm{sg}_{r,z}=\left[\psi_{r,z}>\nu\right]\left[\mathrm{Zg}_{z}>-0.8\right]\left[\mathrm{Zg}_{z}<1\right]\left[\mathrm{Rg}_{r}>1.8\right]\left[\mathrm{Rg}_{r}<4.2\right]\frac{\psi_{r,z}-\nu}{\lambda-\nu}\]
+\end_inset
+
+
+\begin_inset Formula \[c=\frac{\mathrm{Ip}}{\sum_{r,z}\mathrm{wr}_{r}\mathrm{wz}_{z}\left(\frac{0.3\mathrm{Rg}_{r}}{3}+\frac{0.7\cdot3}{\mathrm{Rg}_{r}}\right)\mathrm{sg}_{r,z}\sqrt{\mathrm{sg}_{r,z}}}\]
+\end_inset
+
+The pressure and the toroidal field follow from the current profile 
+\begin_inset Formula $c(0.3R/3+0.7\cdot3/R)s^{3/2}$
+\end_inset
+
+ by one integration. 
+\end_layout
+
+\begin_layout Section
+Flux and field at the points
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[\theta_{r}=\arccos\frac{\mathrm{Rg}_{r}-3}{1.55}\]
+\end_inset
+
+
+\begin_inset Formula \[\vartheta_{z}=\arccos\frac{\mathrm{Zg}_{z}}{1.6}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Ch}_{a,r}=0.05\eta_{a}\cos\left(m_{a}\theta_{r}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Lz}_{b,z}=0.05\zeta_{b}\cos\left(n_{b}\vartheta_{z}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{co}_{a,b}=\sum_{r,z}\mathrm{Ch}_{a,r}\mathrm{Lz}_{b,z}\psi_{r,z}\]
+\end_inset
+
+
+\begin_inset Formula \[X_{s,o,k}=y_{s,k}+h\mathrm{Sh}_{o,k}\]
+\end_inset
+
+
+\begin_inset Formula \[R_{s,o}=\sum_{k}\mathrm{er}_{k}X_{s,o,k}\]
+\end_inset
+
+
+\begin_inset Formula \[Z_{s,o}=\sum_{k}\mathrm{ez}_{k}X_{s,o,k}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{tr}_{s,o}=\arccos\frac{R_{s,o}-3}{1.55}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{tz}_{s,o}=\arccos\frac{Z_{s,o}}{1.6}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Ca}_{s,o,a}=\cos\left(m_{a}\mathrm{tr}_{s,o}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Cb}_{s,o,b}=\cos\left(n_{b}\mathrm{tz}_{s,o}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Da}_{s,o,a}=\frac{m_{a}\sin\left(m_{a}\mathrm{tr}_{s,o}\right)}{1.55\sin\mathrm{tr}_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Db}_{s,o,b}=\frac{n_{b}\sin\left(n_{b}\mathrm{tz}_{s,o}\right)}{1.6\sin\mathrm{tz}_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{ps}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Ca}_{s,o,a}\mathrm{Cb}_{s,o,b}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{pr}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Da}_{s,o,a}\mathrm{Cb}_{s,o,b}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{pz}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Ca}_{s,o,a}\mathrm{Db}_{s,o,b}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{so}_{s,o}=\frac{\mathrm{ps}_{s,o}-\nu}{\lambda-\nu}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{sp}_{s,o}=\mathrm{so}_{s,o}\mathrm{so}_{s,o}\sqrt{\mathrm{so}_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[P_{s,o}=\frac{0.1\alpha c\left(\lambda-\nu\right)\mathrm{sp}_{s,o}}{2.5}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Fs}_{s,o}=\mathrm{Fo}\mathrm{Fo}+\frac{4.2\mu c\left(\lambda-\nu\right)\mathrm{sp}_{s,o}}{2.5}\]
+\end_inset
+
+
+\begin_inset Formula \[F_{s,o}=\sqrt{\mathrm{Fs}_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[B_{s,o,i}=\frac{\mathrm{pr}_{s,o}\mathrm{ez}_{i}-\mathrm{pz}_{s,o}\mathrm{er}_{i}}{R_{s,o}}+\frac{F_{s,o}\mathrm{pi}_{i}}{R_{s,o}R_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Bs}_{s,o}=\frac{\mathrm{pr}_{s,o}\mathrm{pr}_{s,o}+\mathrm{pz}_{s,o}\mathrm{pz}_{s,o}+\mathrm{Fs}_{s,o}}{R_{s,o}R_{s,o}}\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Stress tensor and Christoffel symbols
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[\mathrm{gi}_{s,o,i,j}=\mathrm{fl}_{i,j}+\frac{\mathrm{ph}_{i,j}}{R_{s,o}R_{s,o}}\]
+\end_inset
+
+
+\begin_inset Formula \[T_{s,o,i,j}=\left(P_{s,o}+\frac{\mathrm{Bs}_{s,o}}{2\mu}\right)\mathrm{gi}_{s,o,i,j}-\frac{B_{s,o,i}B_{s,o,j}}{\mu}\]
+\end_inset
+
+
+\begin_inset Formula \[G_{s,o,p,q}=\mathrm{fl}_{p,q}+R_{s,o}R_{s,o}\mathrm{ph}_{p,q}\]
+\end_inset
+
+
+\begin_inset Formula \[D_{s,e,p,q}=\frac{1}{h}\sum_{o}\mathrm{Wo}_{o,e}G_{s,o,p,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Om}_{s,l,i,j}=\frac{1}{2}\left(D_{s,i,j,l}+D_{s,j,i,l}-D_{s,l,i,j}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rc}_{s}=\sum_{o}\mathrm{Co}_{o}R_{s,o}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{gk}_{s,k,l}=\mathrm{fl}_{k,l}+\frac{\mathrm{ph}_{k,l}}{\mathrm{Rc}_{s}\mathrm{Rc}_{s}}\]
+\end_inset
+
+
+\begin_inset Formula \[\Gamma_{s,k,i,j}=\sum_{l}\mathrm{gk}_{s,k,l}\mathrm{Om}_{s,l,i,j}\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Divergence
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[\mathrm{Tc}_{s,i,j}=\sum_{o}\mathrm{Co}_{o}T_{s,o,i,j}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Td}_{s,e,i,j}=\frac{1}{h}\sum_{o}\mathrm{Wo}_{o,e}T_{s,o,i,j}\]
+\end_inset
+
+The three terms of the covariant divergence, the component being 
+\begin_inset Formula $k$
+\end_inset
+
+: 
+\begin_inset Formula \[\mathrm{Va}_{s,k}=\sum_{e,j}\delta_{e,j}\mathrm{Td}_{s,e,k,j}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Vb}_{s,k}=\sum_{i,j}\Gamma_{s,k,i,j}\mathrm{Tc}_{s,i,j}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Gt}_{s,j}=\sum_{k,i}\delta_{k,i}\Gamma_{s,k,i,j}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Vc}_{s,k}=\sum_{j}\mathrm{Gt}_{s,j}\mathrm{Tc}_{s,k,j}\]
+\end_inset
+
+
+\begin_inset Formula \[V_{s,k}=\mathrm{Va}_{s,k}+\mathrm{Vb}_{s,k}+\mathrm{Vc}_{s,k}\]
+\end_inset
+
+The size of the remaining force against the force of the plasma current in the poloidal field: 
+\begin_inset Formula \[\mathrm{Left}_{s}=\sqrt{\sum_{k}V_{s,k}V_{s,k}}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{sc}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{so}_{s,o}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{rr}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{pr}_{s,o}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{rz}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{pz}_{s,o}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Force}_{s}=c\left(\frac{0.3\mathrm{Rc}_{s}}{3}+\frac{2.1}{\mathrm{Rc}_{s}}\right)\mathrm{sc}_{s}\sqrt{\mathrm{sc}_{s}}\frac{\sqrt{\mathrm{rr}_{s}\mathrm{rr}_{s}+\mathrm{rz}_{s}\mathrm{rz}_{s}}}{\mathrm{Rc}_{s}}\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Result
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Float figure
+placement h
+wide false
+sideways false
+status open
+
+
+\begin_layout Standard
+
+\begin_inset ERT
+status collapsed
+
+\begin_layout Plain Layout
+
+\backslash
+centering
+\end_layout
+
+\end_inset
+
+ 
+\begin_inset Graphics 
+	filename stress.png
+	width 100line%
+
+\end_inset
+
+ 
+\begin_inset Caption Standard
+
+\begin_layout Plain Layout
+The force that remains, relative to the largest force of the plasma current: at the right pressure, at 1.5 times the pressure, and on four grids of the equilibrium.
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_body
+\end_document

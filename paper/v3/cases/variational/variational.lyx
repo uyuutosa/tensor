@@ -1,0 +1,639 @@
+#LyX file created by tex2lyx 2.3
+\lyxformat 544
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+
+
+\end_preamble
+\use_default_options false
+\maintain_unincluded_children false
+\language english
+\language_package none
+\inputencoding auto
+\fontencoding default
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 0
+\bibtex_command default
+\index_command default
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize a4paper
+\use_geometry true
+\use_package amsmath 2
+\use_package amssymb 0
+\use_package cancel 0
+\use_package esint 1
+\use_package mathdots 0
+\use_package mathtools 0
+\use_package mhchem 0
+\use_package stackrel 0
+\use_package stmaryrd 0
+\use_package undertilde 0
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date true
+\justification true
+\use_refstyle 0
+\use_minted 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle default
+\tracking_changes false
+\output_changes false
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\end_header
+
+\begin_body
+
+\begin_layout Title
+Magnetic equilibrium by minimising the energy, in two and three dimensions
+\end_layout
+
+\begin_layout Abstract
+An ideal plasma at rest minimises its magnetic energy minus its pressure volume while the flux through every surface is kept. The shape of the surfaces is expanded in Fourier modes and the energy is minimised directly, without a symmetry direction. The document is compiled, the indices are checked, and the figure is drawn from its results. The same equations run an axisymmetric case with an exact solution and a stellarator; only the data differ. 
+\end_layout
+
+\begin_layout Section
+Data
+\end_layout
+
+\begin_layout Standard
+The points 
+\begin_inset Formula $q$
+\end_inset
+
+ of the plasma have the angles 
+\begin_inset Formula $\theta_{q}\leftarrow\text{theta.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\zeta_{q}\leftarrow\text{zeta.csv}$
+\end_inset
+
+ and weights 
+\begin_inset Formula $w_{q}\leftarrow\text{weight.csv}$
+\end_inset
+
+. On each surface the slope of the toroidal flux 
+\begin_inset Formula $\psi_{q}\leftarrow\text{flux.csv}$
+\end_inset
+
+, the rotational transform 
+\begin_inset Formula $\iota_{q}\leftarrow\text{iota.csv}$
+\end_inset
+
+ and the pressure 
+\begin_inset Formula $p_{q}\leftarrow\text{pressure.csv}$
+\end_inset
+
+ are given. Each unknown 
+\begin_inset Formula $k$
+\end_inset
+
+ has the mode numbers 
+\begin_inset Formula $m_{k}\leftarrow\text{mode\_m.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $n_{k}\leftarrow\text{mode\_n.csv}$
+\end_inset
+
+, the radial function 
+\begin_inset Formula $G_{k,q}\leftarrow\text{radial.csv}$
+\end_inset
+
+ with its slope 
+\begin_inset Formula $H_{k,q}\leftarrow\text{radial\_slope.csv}$
+\end_inset
+
+, and belongs to 
+\begin_inset Formula $R$
+\end_inset
+
+, to 
+\begin_inset Formula $Z$
+\end_inset
+
+, to the stream function or to the rotational transform: 
+\begin_inset Formula $r_{k}\leftarrow\text{is\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $z_{k}\leftarrow\text{is\_z.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\ell_{k}\leftarrow\text{is\_lambda.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\kappa_{k}\leftarrow\text{is\_iota.csv}$
+\end_inset
+
+. The fixed edge has the modes 
+\begin_inset Formula $\mathrm{me}_{b}\leftarrow\text{edge\_m.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{ne}_{b}\leftarrow\text{edge\_n.csv}$
+\end_inset
+
+ with the amplitudes 
+\begin_inset Formula $\mathrm{re}_{b}\leftarrow\text{edge\_r.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{ze}_{b}\leftarrow\text{edge\_z.csv}$
+\end_inset
+
+, continued inward by 
+\begin_inset Formula $\mathrm{Ge}_{b,q}\leftarrow\text{edge\_radial.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{He}_{b,q}\leftarrow\text{edge\_slope.csv}$
+\end_inset
+
+. The unit vectors are 
+\begin_inset Formula $\mathrm{er}_{c}\leftarrow\text{er.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{ez}_{c}\leftarrow\text{ez.csv}$
+\end_inset
+
+, 
+\begin_inset Formula $\mathrm{ep}_{c}\leftarrow\text{ep.csv}$
+\end_inset
+
+. We start from 
+\begin_inset Formula $u_{k}\leftarrow0$
+\end_inset
+
+ at rest, 
+\begin_inset Formula $v_{k}\leftarrow0$
+\end_inset
+
+, 
+\begin_inset Formula $\eta\leftarrow0$
+\end_inset
+
+, with the damping 
+\begin_inset Formula $\mu\leftarrow1$
+\end_inset
+
+, and the conjugate gradient from 
+\begin_inset Formula $s_{k}\leftarrow0$
+\end_inset
+
+, 
+\begin_inset Formula $d_{k}\leftarrow0$
+\end_inset
+
+, 
+\begin_inset Formula $\beta\leftarrow0$
+\end_inset
+
+; 
+\begin_inset Formula $\epsilon\leftarrow0.000000000000000000000000000001$
+\end_inset
+
+ keeps the divisions finite. 
+\end_layout
+
+\begin_layout Section
+Basis
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Formula \[\alpha_{k,q}=m_{k}\theta_{q}-n_{k}\zeta_{q}\]
+\end_inset
+
+
+\begin_inset Formula \[C_{k,q}=\cos\alpha_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[S_{k,q}=\sin\alpha_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[E_{k,q}=G_{k,q}\left(r_{k}C_{k,q}+\left(1-r_{k}\right)S_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Er}_{k,q}=H_{k,q}\left(r_{k}C_{k,q}+\left(1-r_{k}\right)S_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Et}_{k,q}=m_{k}G_{k,q}\left(\left(1-r_{k}\right)C_{k,q}-r_{k}S_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Ez}_{k,q}=n_{k}G_{k,q}\left(r_{k}S_{k,q}-\left(1-r_{k}\right)C_{k,q}\right)-\kappa_{k}G_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\phi_{b,q}=\mathrm{me}_{b}\theta_{q}-\mathrm{ne}_{b}\zeta_{q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Re}_{q}=\sum_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rer}_{q}=\sum_{b}\mathrm{re}_{b}\mathrm{He}_{b,q}\cos\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Ret}_{q}=-\sum_{b}\mathrm{me}_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rez}_{q}=\sum_{b}\mathrm{ne}_{b}\mathrm{re}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Ze}_{q}=\sum_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\sin\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zer}_{q}=\sum_{b}\mathrm{ze}_{b}\mathrm{He}_{b,q}\sin\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zet}_{q}=\sum_{b}\mathrm{me}_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zez}_{q}=-\sum_{b}\mathrm{ne}_{b}\mathrm{ze}_{b}\mathrm{Ge}_{b,q}\cos\phi_{b,q}\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Section
+Minimisation
+\end_layout
+
+\begin_layout Standard
+The surfaces are 
+\begin_inset Formula $R$
+\end_inset
+
+ and 
+\begin_inset Formula $Z$
+\end_inset
+
+ of 
+\begin_inset Formula $\rho,\theta,\zeta$
+\end_inset
+
+. With the Jacobian 
+\begin_inset Formula $J$
+\end_inset
+
+ and the vector 
+\begin_inset Formula $N$
+\end_inset
+
+, the field is 
+\begin_inset Formula $N/J$
+\end_inset
+
+, and the energy is 
+\begin_inset Formula $\sum w\left(N^{2}/2J-pJ\right)$
+\end_inset
+
+. 
+\end_layout
+
+\begin_layout Enumerate
+For 
+\begin_inset Formula $t=1,\ldots,240$
+\end_inset
+
+:
+\end_layout
+
+\begin_deeper
+\begin_layout Standard
+Shape of the surfaces and its slopes: 
+\begin_inset Formula \[R_{q}=\mathrm{Re}_{q}+\sum_{k}r_{k}u_{k}E_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rr}_{q}=\mathrm{Rer}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Er}_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rt}_{q}=\mathrm{Ret}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Et}_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Rz}_{q}=\mathrm{Rez}_{q}+\sum_{k}r_{k}u_{k}\mathrm{Ez}_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[Z_{q}=\mathrm{Ze}_{q}+\sum_{k}z_{k}u_{k}E_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zr}_{q}=\mathrm{Zer}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Er}_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zt}_{q}=\mathrm{Zet}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Et}_{k,q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Zz}_{q}=\mathrm{Zez}_{q}+\sum_{k}z_{k}u_{k}\mathrm{Ez}_{k,q}\]
+\end_inset
+
+The field components, the Jacobian and the two tangent vectors: 
+\begin_inset Formula \[a_{q}=\psi_{q}\left(\iota_{q}-\sum_{k}\ell_{k}u_{k}\mathrm{Ez}_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[h_{q}=\psi_{q}\left(1+\sum_{k}\ell_{k}u_{k}\mathrm{Et}_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[D_{q}=\mathrm{Rr}_{q}\mathrm{Zt}_{q}-\mathrm{Rt}_{q}\mathrm{Zr}_{q}\]
+\end_inset
+
+
+\begin_inset Formula \[J_{q}=R_{q}D_{q}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Tt}_{q,c}=\mathrm{Rt}_{q}\mathrm{er}_{c}+\mathrm{Zt}_{q}\mathrm{ez}_{c}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Tz}_{q,c}=\mathrm{Rz}_{q}\mathrm{er}_{c}+\mathrm{Zz}_{q}\mathrm{ez}_{c}+R_{q}\mathrm{ep}_{c}\]
+\end_inset
+
+
+\begin_inset Formula \[N_{q,c}=a_{q}\mathrm{Tt}_{q,c}+h_{q}\mathrm{Tz}_{q,c}\]
+\end_inset
+
+
+\begin_inset Formula \[P_{q}=p_{q}+\frac{1}{2J_{q}J_{q}}\sum_{c}N_{q,c}N_{q,c}\]
+\end_inset
+
+
+\begin_inset Formula \[W=\sum_{q}w_{q}J_{q}\left(P_{q}-2p_{q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[W\rightarrow\text{energy.csv}\]
+\end_inset
+
+
+\begin_inset Formula \[R_{q}\rightarrow\text{shape\_r.csv}\]
+\end_inset
+
+
+\begin_inset Formula \[Z_{q}\rightarrow\text{shape\_z.csv}\]
+\end_inset
+
+Their change with each unknown, and the gradient of the energy (a force, with the total pressure 
+\begin_inset Formula $P$
+\end_inset
+
+): 
+\begin_inset Formula \[V_{k,q}=r_{k}\left(D_{q}E_{k,q}+R_{q}\left(\mathrm{Er}_{k,q}\mathrm{Zt}_{q}-\mathrm{Et}_{k,q}\mathrm{Zr}_{q}\right)\right)\]
+\end_inset
+
+
+\begin_inset Formula \[Q_{k,q}=V_{k,q}+z_{k}R_{q}\left(\mathrm{Rr}_{q}\mathrm{Et}_{k,q}-\mathrm{Rt}_{q}\mathrm{Er}_{k,q}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Dk}_{k,c}=r_{k}\mathrm{er}_{c}+z_{k}\mathrm{ez}_{c}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Na}_{k,q,c}=\mathrm{Dk}_{k,c}\left(a_{q}\mathrm{Et}_{k,q}+h_{q}\mathrm{Ez}_{k,q}\right)+r_{k}h_{q}E_{k,q}\mathrm{ep}_{c}\]
+\end_inset
+
+
+\begin_inset Formula \[\mathrm{Nb}_{k,q,c}=\ell_{k}\psi_{q}\left(\mathrm{Et}_{k,q}\mathrm{Tz}_{q,c}-\mathrm{Ez}_{k,q}\mathrm{Tt}_{q,c}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[M_{k,q,c}=\mathrm{Na}_{k,q,c}+\mathrm{Nb}_{k,q,c}\]
+\end_inset
+
+
+\begin_inset Formula \[g_{k}=\sum_{q,c}\frac{w_{q}}{J_{q}}N_{q,c}M_{k,q,c}-\sum_{q}w_{q}P_{q}Q_{k,q}\]
+\end_inset
+
+The curvature of the energy is the square of 
+\begin_inset Formula \[A_{k,q,c}=\sqrt{\frac{w_{q}}{J_{q}}}\left(M_{k,q,c}-\frac{N_{q,c}Q_{k,q}}{J_{q}}\right)\]
+\end_inset
+
+
+\begin_inset Formula \[y_{k}=\sum_{q,c}A_{k,q,c}A_{k,q,c}\]
+\end_inset
+
+Each step carries on a part 
+\begin_inset Formula $\eta$
+\end_inset
+
+ of the last one, which speeds up the slow directions; 
+\begin_inset Formula $\eta$
+\end_inset
+
+ grows to 0.8: 
+\begin_inset Formula \[v_{k}\leftarrow\eta v_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[u_{k}\leftarrow u_{k}+v_{k}\]
+\end_inset
+
+The matrix of the step is 
+\begin_inset Formula $A A^{T}$
+\end_inset
+
+ plus 
+\begin_inset Formula $\mu$
+\end_inset
+
+ times its diagonal 
+\begin_inset Formula $y$
+\end_inset
+
+; the step against the force 
+\begin_inset Formula $-g$
+\end_inset
+
+ is found by conjugate gradients: 
+\begin_inset Formula \[s_{k}\leftarrow-g_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[d_{k}\leftarrow\frac{s_{k}}{y_{k}}\]
+\end_inset
+
+
+\begin_inset Formula \[\beta\leftarrow\sum_{k}s_{k}d_{k}\]
+\end_inset
+
+
+\end_layout
+
+\begin_layout Enumerate
+For 
+\begin_inset Formula $i=1,\ldots,40$
+\end_inset
+
+:
+\end_layout
+
+\begin_deeper
+\begin_layout Standard
+
+\begin_inset Formula \[Y_{q,c}=\sum_{k}A_{k,q,c}d_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[f_{k}=\sum_{q,c}A_{k,q,c}Y_{q,c}+\mu y_{k}d_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[\gamma=\frac{\beta}{\sum_{k}d_{k}f_{k}+\epsilon}\]
+\end_inset
+
+
+\begin_inset Formula \[u_{k}\leftarrow u_{k}+\gamma d_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[v_{k}\leftarrow v_{k}+\gamma d_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[s_{k}\leftarrow s_{k}-\gamma f_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[\sigma=\sum_{k}\frac{s_{k}s_{k}}{y_{k}}\]
+\end_inset
+
+
+\begin_inset Formula \[d_{k}\leftarrow\frac{s_{k}}{y_{k}}+\frac{\sigma}{\beta+\epsilon}d_{k}\]
+\end_inset
+
+
+\begin_inset Formula \[\beta\leftarrow\sigma\]
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\begin_layout Standard
+
+\begin_inset Formula \[\mu\leftarrow0.8\mu+0.0002\]
+\end_inset
+
+
+\begin_inset Formula \[\eta\leftarrow0.95\eta+0.04\]
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\begin_layout Section
+Result
+\end_layout
+
+\begin_layout Standard
+
+\begin_inset Float figure
+placement h
+wide false
+sideways false
+status open
+
+
+\begin_layout Standard
+
+\begin_inset ERT
+status collapsed
+
+\begin_layout Plain Layout
+
+\backslash
+centering
+\end_layout
+
+\end_inset
+
+ 
+\begin_inset Graphics 
+	filename variational.png
+	width 100line%
+
+\end_inset
+
+ 
+\begin_inset Caption Standard
+
+\begin_layout Plain Layout
+Top left and middle: an axisymmetric equilibrium with an exact solution (Solov'ev), and the error when unknowns are added. Top right: the same paper with the data of a stellarator with a rotating elliptic section, five periods and no net current, without and with pressure; the rotational transform is an unknown. Bottom left: without pressure it approaches 0.5, the value for large aspect ratio. Bottom middle: pressure moves the magnetic axis outward; the line is the result for small pressure and large aspect ratio. Bottom right: the force that remains when the result is put into the equation of force balance on another grid, and the same for a wrong pressure.
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_body
+\end_document

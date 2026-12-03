@@ -6,6 +6,7 @@
 `tensor` revives a 2016 personal C++ template library around an unusual idea: tensors that carry **axis labels** (`a_i`, `b_j`) and operate on each other through Einstein-style broadcasting (`a_i + b_j → c_{ij}`). The 2026 rewrite ships:
 
 - **`_tex` user-defined literal** — write tensor expressions as LaTeX (`R"(c_{ij} = a_i b_j)"_tex`); the slogan is *the formula is the program*. (Phase 1 MVP shipped.)
+- **Compile-time checked equations (`tensor::tex::ct`)** — `R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex(bind<"a">(a), bind<"b">(b))` is parsed and index-checked by the C++ compiler: a sum over an absent index, a free index missing from the left-hand side, or a subscript that differs from the bound `TypedTensor`'s labels does not compile, and the result type is inferred from the left-hand side. Header [`include/tensor/tex/static.hpp`](./include/tensor/tex/static.hpp); rejected programs in [`tests/compile_fail/`](./tests/compile_fail/); paper in [`paper/v2/`](./paper/v2/).
 - **Hybrid named-axis API** — runtime axis labels by default, NTTP compile-time labels via the `_ax` UDL when the user wants the compiler to catch mismatches. (Runtime path shipped; compile-time path on the Phase 1.5 follow-up backlog.)
 - **Tape-based reverse-mode autograd** typed against named-axis tensors: element-wise + - *, activations (exp / log / relu / neg), broadcast-aware backward, named-axis contraction (`dot`), finite-difference gradient checker. (Phase 2 shipped.)
 - **Swappable kernel backends** via the `KernelBackend` port (ADR-0009 + ADR-0010 + ADR-0011): three concrete adapters — reference CPU ✅, Eigen ✅ (Phase 2.5), **WebGPU via Dawn ✅** (Phase 3 — 12 of the 15 `KernelBackend` methods dispatch real GPU compute on `float` on RTX 3090 per [ADR-0006](./docs/arc42/09-decisions/0006-adopt-webgpu-as-gpu-backend.md) / [ADR-0012](./docs/arc42/09-decisions/0012-webgpu-adapter-implementation-design.md) / [ADR-0016](./docs/arc42/09-decisions/0016-substrate-refinement-drop-gpu-cpp-talk-to-dawn-directly.md); the remaining three — `reduce_sum`, `unbroadcast`, non-simple-GEMM `contract` — delegate to reference, matching the Eigen adapter's scope). Domain code is backend-agnostic; swapping is one CMake variable.
@@ -26,6 +27,7 @@ All five Python notebooks open in Colab. Each one's first cell installs the SDK 
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/02_python-tex.ipynb) [`02`](./python/notebooks/02_python-tex.ipynb) | `_tex` UDL Python equivalent — `tex.parse` + `Evaluator` |
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/03_multifocal-tensors.ipynb) [`03`](./python/notebooks/03_multifocal-tensors.ipynb) | **Bifocal / trifocal / quadrifocal tensors** learned via autograd from a torus-knot point cloud; paper-style with Hartley–Zisserman references |
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/04_python-bundle-adjustment-perspective.ipynb) [`04`](./python/notebooks/04_python-bundle-adjustment-perspective.ipynb) | **Perspective bundle adjustment** with `sin` / `cos` rotation + `__truediv__` perspective divide; interactive 3D plotly camera + point-cloud overlay |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/05_swappable-backends.ipynb) [`05`](./python/notebooks/05_swappable-backends.ipynb) | **Swappable backends** — `tensor.set_backend()` API + `pip install tensor-named-axis[eigen]/[webgpu]/[all]` extras + R-P6.5.5 process-scope semantics (Phase 6.5) |
 
 Or open the entire corpus in one click with Binder: [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/uyuutosa/tensor/main?labpath=python%2Fnotebooks) (builds the nanobind extension once at launch, ~5 min).
 
@@ -60,11 +62,37 @@ Live plan: see [`docs/impl-plans/`](./docs/impl-plans/) (one dated file per phas
 
 ## Documentation
 
-The bundled Jupyter Book is published from [`book/`](./book/) to GitHub Pages on every push to `develop` (see [`.github/workflows/deploy-book.yml`](./.github/workflows/deploy-book.yml)). Enable Pages in the repository settings (Source: *GitHub Actions*) the first time you want it live.
+The bundled Jupyter Book is published from [`book/`](./book/) to GitHub Pages on every push to `develop` (see [`.github/workflows/deploy-book.yml`](./.github/workflows/deploy-book.yml)). The live site is at <https://uyuutosa.github.io/tensor/> — all C++ tutorials (`tutorials/`) plus all five Python notebooks (`python/notebooks/`) render with full output.
+
+To build locally:
+
+```bash
+bash book/stage.sh           # one-off — symlinks ../{tutorials,python,docs} into book/
+pip install 'jupyter-book>=0.15,<1'
+jupyter-book build book      # output under book/_build/html
+```
+
+The `stage.sh` step is what lets Sphinx (whose source root is `book/`) resolve the `_toc.yml` chapter paths that point at notebooks living one level up.
+
+## Where to read next
+
+Quick pointers into the documentation tree, indexed by what you're trying to do:
+
+| If you want to…                                                          | Read                                                                                                  |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| **Try it in Python** in 10 minutes                                        | [`docs/user-manual/tutorials/python-getting-started.md`](./docs/user-manual/tutorials/python-getting-started.md) |
+| **Try it in C++** in 15 minutes                                           | [`docs/user-manual/tutorials/cpp-named-axis-basics.md`](./docs/user-manual/tutorials/cpp-named-axis-basics.md) |
+| **Pick a tensor type** (Tensor / DynamicTensor / TypedTensor)             | [`docs/user-manual/how-to/named-tensor-types.md`](./docs/user-manual/how-to/named-tensor-types.md)     |
+| **Understand named axes**, why this matters                                | [`docs/user-manual/explanation/why-named-axes.md`](./docs/user-manual/explanation/why-named-axes.md)     |
+| **See the full public C++ surface**                                        | [`docs/user-manual/reference/cpp-namespace-overview.md`](./docs/user-manual/reference/cpp-namespace-overview.md) |
+| **See the full public Python surface**                                     | [`docs/user-manual/reference/python-package-overview.md`](./docs/user-manual/reference/python-package-overview.md) |
+| **Pick which backend** (reference / Eigen / WebGPU)                        | [`docs/user-manual/how-to/use-set-backend.md`](./docs/user-manual/how-to/use-set-backend.md)         |
+| **Read the design** (architecture, ADRs, detailed-design)                  | [`docs/INDEX.md`](./docs/INDEX.md)                                                                  |
+| **Contribute code or docs**                                                 | [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                                              |
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the contributor workflow (Git Flow, Conventional Commits, Hexagonal discipline checklist) and [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) for project norms.
+See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the contributor workflow (Git Flow, Conventional Commits, Hexagonal discipline checklist, the pre-PR checklist + Diátaxis decision tree, and the Python-notebook output gate) and [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) for project norms.
 
 ## What changed when
 

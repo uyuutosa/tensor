@@ -1,0 +1,69 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[a4paper,margin=22mm]{geometry}
+\date{}
+\begin{document}
+\title{The Ricci tensor of a black hole, from the metric}
+\maketitle
+\begin{abstract}
+The metric of a black hole is differentiated to the Christoffel symbols and once more to the Ricci tensor, every index written. In a vacuum all sixteen components vanish; with an electric charge they do not, but the trace does.
+\end{abstract}
+\section{Conditions}
+Indices renamed into each other are of one kind: $c,e,i,j,k,l,p,q\in\mathrm{spacetime}$.
+
+Mass $M\leftarrow1$, spin $a\leftarrow0.0$, charge $Q\leftarrow0.0$, at the points $s_{n,k}\leftarrow\text{points.csv}$. Without charge the space is a vacuum, so the Ricci tensor has to vanish; with charge only its trace does.
+
+\section{Notation}
+The Minkowski metric is $\mathrm{Eta}_{p,q}\leftarrow\text{eta.csv}$; written under other indices, as $\mathrm{Eta}_{k,l}$, it is the same matrix along other axes. $\delta$ is the Kronecker delta. $\sigma_{k}\leftarrow\text{space.csv}$, $\tau_{p}\leftarrow\text{time.csv}$, $\mathrm{zp}_{p}\leftarrow\text{axis.csv}$, $\mathrm{Pl}_{p,k}\leftarrow\text{plane.csv}$, $\mathrm{Tu}_{p,k}\leftarrow\text{turn.csv}$ pick components. The difference stencils are $f_{g}\leftarrow\text{offset.csv}$, $w_{g}\leftarrow\text{weight.csv}$ with step $d\leftarrow0.01$ and, over the twenty shifted points $o$, $\mathrm{Sh}_{o,k}\leftarrow\text{shift.csv}$ and $\mathrm{Wo}_{o,e}\leftarrow\text{shift\_weight.csv}$ with step $h\leftarrow0.02$; their centres are $C_{c,g}\leftarrow\text{centre.csv}$ and $\mathrm{Co}_{o}\leftarrow\text{shift\_centre.csv}$.
+\section{Metric}
+\[X_{n,o,c,g,k}=s_{n,k}+h\mathrm{Sh}_{o,k}+d f_{g}\delta_{c,k}\]
+\[\rho_{n,o,c,g}=\sum_{k}\sigma_{k}X_{n,o,c,g,k}X_{n,o,c,g,k}-a a\]
+\[z_{n,o,c,g}=\sum_{k}\mathrm{zp}_{k}X_{n,o,c,g,k}\]
+\[y_{n,o,c,g}=\frac{1}{2}\left(\rho_{n,o,c,g}+\sqrt{\rho_{n,o,c,g}\rho_{n,o,c,g}+4a a z_{n,o,c,g}z_{n,o,c,g}}\right)\]
+\[r_{n,o,c,g}=\sqrt{y_{n,o,c,g}}\]
+\[H_{n,o,c,g}=\frac{M r_{n,o,c,g}y_{n,o,c,g}-\frac{Q Q}{2}y_{n,o,c,g}}{y_{n,o,c,g}y_{n,o,c,g}+a a z_{n,o,c,g}z_{n,o,c,g}}\]
+\[e_{n,o,c,g,p}=\sum_{k}\left(r_{n,o,c,g}\mathrm{Pl}_{p,k}+a\mathrm{Tu}_{p,k}\right)X_{n,o,c,g,k}\]
+\[\ell_{n,o,c,g,p}=\tau_{p}+\frac{e_{n,o,c,g,p}}{y_{n,o,c,g}+a a}+\frac{z_{n,o,c,g}\mathrm{zp}_{p}}{r_{n,o,c,g}}\]
+\[G_{n,o,c,g,p,q}=\mathrm{Eta}_{p,q}+2H_{n,o,c,g}\ell_{n,o,c,g,p}\ell_{n,o,c,g,q}\]
+\[D_{n,o,c,p,q}=\frac{1}{d}\sum_{g}w_{g}G_{n,o,c,g,p,q}\]
+\section{Christoffel symbols}
+The derivative $D_{n,o,c,p,q}$ of $g_{pq}$ along $c$, written under the indices of each term:
+\[\Omega_{n,o,l,i,j}=\frac{1}{2}\left(D_{n,o,i,j,l}+D_{n,o,j,i,l}-D_{n,o,l,i,j}\right)\]
+\[\mathrm{Hc}_{n,o}=\sum_{c,g}C_{c,g}H_{n,o,c,g}\]
+\[\phi_{n,o,k}=\sum_{c,g,p}C_{c,g}\mathrm{Eta}_{k,p}\ell_{n,o,c,g,p}\]
+\[\psi_{n,o,l}=\sum_{c,g,q}C_{c,g}\mathrm{Eta}_{l,q}\ell_{n,o,c,g,q}\]
+\[\mathrm{gi}_{n,o,k,l}=\mathrm{Eta}_{k,l}-2\mathrm{Hc}_{n,o}\phi_{n,o,k}\psi_{n,o,l}\]
+\[\Gamma_{n,o,k,i,j}=\sum_{l}\mathrm{gi}_{n,o,k,l}\Omega_{n,o,l,i,j}\]
+\section{Ricci tensor}
+The derivative of $\Gamma$ and its value at the point:
+\[S_{n,e,k,i,j}=\frac{1}{h}\sum_{o}\mathrm{Wo}_{o,e}\Gamma_{n,o,k,i,j}\]
+\[\mathrm{Go}_{n,k,i,j}=\sum_{o}\mathrm{Co}_{o}\Gamma_{n,o,k,i,j}\]
+The four terms $\partial_k\Gamma^k_{ij}-\partial_j\Gamma^k_{ik}+\Gamma^k_{kl}\Gamma^l_{ij}-\Gamma^k_{jl}\Gamma^l_{ik}$:
+\[\mathrm{Gb}_{n,k,p,q}=\mathrm{Go}_{n,k,p,q}\]
+\[\mathrm{Gc}_{n,l,p,q}=\mathrm{Gb}_{n,l,p,q}\]
+\[\mathrm{Tr}_{n,l}=\sum_{k,p}\delta_{p,k}\mathrm{Gb}_{n,k,p,l}\]
+\[\mathrm{Gl}_{n,l,i,j}=\mathrm{Gc}_{n,l,i,j}\]
+\[\mathrm{Ga}_{n,k,j,l}=\mathrm{Gb}_{n,k,j,l}\]
+\[\mathrm{Gd}_{n,l,i,k}=\mathrm{Gc}_{n,l,i,k}\]
+\[\mathrm{Ra}_{n,i,j}=\sum_{e,k}\delta_{e,k}S_{n,e,k,i,j}\]
+\[\mathrm{Rb}_{n,i,j}=\sum_{k,q}\delta_{q,k}S_{n,j,k,i,q}\]
+\[\mathrm{Rc}_{n,i,j}=\sum_{l}\mathrm{Tr}_{n,l}\mathrm{Gl}_{n,l,i,j}\]
+\[\mathrm{Rd}_{n,i,j}=\sum_{k,l}\mathrm{Ga}_{n,k,j,l}\mathrm{Gd}_{n,l,i,k}\]
+\[R_{n,i,j}=\mathrm{Ra}_{n,i,j}-\mathrm{Rb}_{n,i,j}+\mathrm{Rc}_{n,i,j}-\mathrm{Rd}_{n,i,j}\]
+\[R_{n,i,j}\rightarrow\text{tensor.csv}\]
+The inverse metric at the point raises an index; the trace and the square:
+\[\mathrm{gc}_{n,k,l}=\sum_{o}\mathrm{Co}_{o}\mathrm{gi}_{n,o,k,l}\]
+\[\mathrm{Rm}_{n,k,p}=\sum_{l}\mathrm{gc}_{n,k,l}R_{n,p,l}\]
+\[\mathrm{Trace}_{n}=\sum_{k,p}\delta_{p,k}\mathrm{Rm}_{n,k,p}\]
+\[\mathrm{Square}_{n}=\sum_{k,p,q,l}\delta_{k,l}\delta_{p,q}\mathrm{Rm}_{n,k,p}\mathrm{Rm}_{n,q,l}\]
+\[\mathrm{Rl}_{n,j}=\sum_{i}R_{n,i,j}R_{n,i,j}\]
+\[\mathrm{Largest}_{n}=\sqrt{\sum_{j}\mathrm{Rl}_{n,j}}\]
+\[\mathrm{Gsize}_{n}=\sqrt{\sum_{i,j}\mathrm{Ra}_{n,i,j}\mathrm{Ra}_{n,i,j}}\]
+\section{Result}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\linewidth]{ricci.png}
+\caption{The Ricci tensor at the first point, and its size, trace and square at all eight points.}
+\end{figure}
+\end{document}

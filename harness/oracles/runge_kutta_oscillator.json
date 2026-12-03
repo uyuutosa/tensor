@@ -1,0 +1,17 @@
+{
+ "name": "runge_kutta_oscillator",
+ "doc": "lyx-export/fixtures/program/runge_kutta_oscillator.lyx",
+ "source": "cos 1 to RK4 accuracy, 10 steps of h = 0.1; with A = [[0, 1], [-1, 0]] the path is (cos t, -sin t), so the second coordinate reaches -sin 1 = -0.841471 (c alone cannot tell the direction of turning, since cos is even)",
+ "scalars": {
+  "c": {
+   "value": 0.540303,
+   "rtol": 2e-06
+  }
+ },
+ "files": {
+  "trajectory.csv": {
+   "min_le": -0.8414,
+   "min_ge": -0.8415
+  }
+ }
+}

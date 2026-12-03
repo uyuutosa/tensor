@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""sch — a command-line harness over executable LyX documents.
+
+It gives a program (a person's script or a language model's tool calls) the
+operations it needs to inspect, change, check, run and verify a document,
+each with structured JSON output instead of compiler text:
+
+    sch.py structure DOC                     statements with stable ids, kinds of index
+    sch.py check DOC                         translate + compile; structured diagnostics
+    sch.py edit DOC --id f12 --body '...'    replace one formula, write a new document
+    sch.py run DOC [--timeout S]             compile, run in a scratch copy; scalars and files
+    sch.py verify RUN.json ORACLE.json       compare a run with a fixed oracle
+
+Every command prints one JSON object. The exit code is 0 when the command
+did its job (a failing check is still a successful ``check``), 2 for a usage
+or environment problem. A formula's id (``f1``, ``f2``, ...) is its position
+among the document's formulas; it does not change when another formula's
+text is edited.
+
+The harness does not decide what is correct. ``check`` reports what the
+translator and the compiler reject, ``run`` reports what the program
+computed, and ``verify`` compares that with an oracle written beforehand
+and kept outside the candidate's reach.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lyx-export"))
+from lyx_to_tex import INSET_BEGIN, INSET_END, extract_formulas  # noqa: E402
+from lyx_program import DocumentError, classify, emit_program  # noqa: E402
+
+CXX = os.environ.get("CXX", "g++")
+
+# Compiler diagnostics (tensor::tex::ct::error::<name>) -> the check of the
+# equation paper (C1-C9) they implement.
+COMPILE_RULES = {
+    "syntax_error": "C1",
+    "sum_index_not_in_body": "C2",
+    "lhs_rhs_index_mismatch": "C3",
+    "repeated_index_in_subscript": "C4",
+    "unbound_variable": "C5",
+    "bound_name_not_in_equation": "C5",
+    "name_bound_twice": "C5",
+    "subscript_does_not_match_tensor_labels": "C6",
+    "variable_with_two_subscript_sets": "C7",
+    "lhs_variable_on_rhs": "C7",
+    "index_upper_on_one_side_lower_on_the_other": "C8",
+    "index_occurs_more_than_twice_in_a_product": "C9",
+    "capacity_exceeded": "capacity",
+    "rule_signature_mismatch": "rule",
+}
+
+# Translator messages (properties of the document) -> a code.
+DOCUMENT_CODES = [
+    (r"is used before anything gives it a value|is (?:written|updated) before it has a value", "UNDEFINED"),
+    (r"no statement says .* are of one kind|is of the kind .* and '", "RENAME_KIND"),
+    (r"keeps each index's height", "RENAME_HEIGHT"),
+    (r"the same indices in another order", "RENAME_ORDER"),
+    (r"is already of the kind", "KIND_TWICE"),
+    (r"indices \(.*\) but is written with|is written with \d+ indices but has", "INDEX_COUNT"),
+    (r"Kronecker delta|\\delta", "DELTA"),
+    (r"independent", "INDEPENDENCE"),
+    (r"iteration|the \\(?:sum|max|min) runs over", "ITERATION"),
+    (r"left-hand side .* must be one variable", "LHS"),
+]
+
+RUNTIME_CODES = [
+    (r"has extent \d+, but an earlier tensor gave it \d+", "EXTENT_MISMATCH"),
+    (r"cannot open|No such file|could not read", "DATA"),
+]
+
+
+def out(obj, code=0):
+    print(json.dumps(obj, ensure_ascii=False, indent=1))
+    sys.exit(code)
+
+
+def fail(msg):
+    out({"ok": False, "error": msg}, 2)
+
+
+def read_doc(path):
+    p = Path(path)
+    if not p.exists():
+        fail(f"{path} does not exist")
+    return p, p.read_text(encoding="utf-8").splitlines(keepends=True)
+
+
+def formulas_with_ids(lines):
+    fs = extract_formulas(lines)
+    return [(f"f{k + 1}", f) for k, f in enumerate(fs)]
+
+
+# ---------------------------------------------------------------- structure
+def cmd_structure(args):
+    p, lines = read_doc(args.doc)
+    pairs = formulas_with_ids(lines)
+    by_line = {f.line_no: fid for fid, f in pairs}
+    stmts = classify([f for _, f in pairs])
+    kinds = {}
+    rows = []
+    for s in stmts:
+        row = {"id": by_line.get(s.line), "kind": s.kind, "line": s.line, "depth": s.depth, "body": s.body}
+        if s.target is not None:
+            row["target"] = {"name": s.target.name, "labels": s.target.labels or []}
+        if s.kind in ("equation", "update"):
+            row["uses"] = sorted(set(s.uses))
+        if s.kind in ("load", "write"):
+            row["path"] = s.path
+        if s.kind == "fill":
+            row["value"] = s.value
+        if s.kind == "loop":
+            row.update(index=s.letter, count=s.count)
+        if s.kind == "independent":
+            row["index"] = s.letter
+        if s.kind == "kind":
+            for n in s.uses:
+                kinds[n] = s.rhs
+            row.update(indices=s.uses, of_kind=s.rhs)
+        rows.append(row)
+    prose = [{"id": fid, "line": f.line_no, "body": f.body} for fid, f in pairs
+             if f.line_no not in {s.line for s in stmts}]
+    out({"ok": True, "doc": p.name, "statements": rows, "kinds": kinds, "prose_formulas": len(prose)})
+
+
+# ---------------------------------------------------------------- check
+def _line_to_id(lines):
+    return {f.line_no: fid for fid, f in formulas_with_ids(lines)}
+
+
+def _formula_at(lines, line):
+    for fid, f in formulas_with_ids(lines):
+        if f.line_no == line:
+            return fid, f.body
+    return None, None
+
+
+def _quoted(msg):
+    """The quoted names in a message (identifiers and index lists, not phrases)."""
+    return [q for q in re.findall(r"'([^']*)'", msg) if re.fullmatch(r"[\w^{}\\,]+", q)]
+
+
+def translate(p, lines, implicit):
+    """Return (cpp, diagnostic or None)."""
+    try:
+        cpp = emit_program(extract_formulas(lines), p.name, implicit)
+        return cpp, None
+    except DocumentError as e:
+        msg = str(e)
+        m = re.match(r"(?:[^:\s]+:)?(\d+): (.*)", msg, re.S) or re.match(r"line (\d+): (.*)", msg, re.S)
+        line = int(m.group(1)) if m else None
+        text = m.group(2) if m else msg
+        code = next((c for pat, c in DOCUMENT_CODES if re.search(pat, text)), "DOCUMENT")
+        fid, body = _formula_at(lines, line) if line else (None, None)
+        return None, {"stage": "translate", "code": code, "rule": "document", "line": line, "id": fid,
+                      "formula": body, "names": _quoted(text), "message": text}
+
+
+def compile_diag(p, lines, stderr):
+    m = re.search(r"error::(\w+)<(.*?)>['’]", stderr)
+    at = re.search(re.escape(p.name) + r":(\d+):", stderr)
+    line = int(at.group(1)) if at else None
+    fid, body = _formula_at(lines, line) if line else (None, None)
+    if m:
+        name = m.group(1)
+        names = re.findall(r'FixedString<\d+>\{"((?:[^"\\]|\\.)*)"\}', m.group(2))
+        sa = re.search(r"static assertion failed: (.*)", stderr)
+        return {"stage": "compile", "code": name, "rule": COMPILE_RULES.get(name, "other"), "line": line, "id": fid,
+                "formula": body, "names": names, "message": sa.group(1).strip() if sa else name}
+    if "axis labels differ" in stderr:
+        return {"stage": "compile", "code": "result_type_mismatch", "rule": "C3", "line": line, "id": fid,
+                "formula": body, "names": [], "message": "the result's labels differ from the declared type"}
+    first = next((ln for ln in stderr.splitlines() if "error" in ln), stderr.strip()[:300])
+    return {"stage": "compile", "code": "compiler_error", "rule": "other", "line": line, "id": fid,
+            "formula": body, "names": [], "message": first.strip()[:400]}
+
+
+def check(p, lines, implicit, keep=None):
+    t0 = time.time()
+    cpp, diag = translate(p, lines, implicit)
+    if diag:
+        return {"ok": False, "seconds": round(time.time() - t0, 3), "diagnostics": [diag]}, None
+    d = keep or tempfile.mkdtemp(prefix="sch-")
+    src = Path(d) / "p.cpp"
+    src.write_text(cpp, encoding="utf-8")
+    r = subprocess.run([CXX, "-std=c++20", "-fsyntax-only", f"-I{ROOT / 'include'}", str(src)],
+                       capture_output=True, text=True)
+    res = {"ok": r.returncode == 0, "seconds": round(time.time() - t0, 3),
+           "diagnostics": [] if r.returncode == 0 else [compile_diag(p, lines, r.stderr)]}
+    return res, cpp
+
+
+def cmd_check(args):
+    p, lines = read_doc(args.doc)
+    res, _ = check(p, lines, args.implicit_renames)
+    res["doc"] = p.name
+    out(res)
+
+
+# ---------------------------------------------------------------- edit
+def cmd_edit(args):
+    p, lines = read_doc(args.doc)
+    pairs = dict(formulas_with_ids(lines))
+    if args.id not in pairs:
+        fail(f"no formula {args.id} (the document has f1..f{len(pairs)})")
+    f = pairs[args.id]
+    start = f.line_no - 1
+    head = lines[start].rstrip("\n")
+    if not head.startswith(INSET_BEGIN):
+        fail(f"{args.id}: line {f.line_no} is not a formula inset")
+    end = start + 1
+    while end < len(lines) and not lines[end].startswith(INSET_END):
+        end += 1
+    inline = head[len(INSET_BEGIN):].strip().startswith("$")
+    body = " ".join(args.body.split())
+    if "\n" in args.body.strip() or "\\end_inset" in body or "\\begin_inset" in body:
+        fail("the new formula must be one line of LaTeX")
+    # Keep the layout of the old inset, so the lines of the other formulas
+    # (and their diagnostics) do not move.
+    if inline:
+        new = [f"{INSET_BEGIN} ${body}$\n"]
+    elif end - start == 1:
+        new = [f"{INSET_BEGIN} \\[{body}\\]\n"]
+    else:
+        new = [f"{INSET_BEGIN} \\[\n", body + "\n", "\\]\n"]
+    lines2 = lines[:start] + new + lines[end:]
+    dest = Path(args.out)
+    dest.write_text("".join(lines2), encoding="utf-8")
+    out({"ok": True, "doc": dest.name, "id": args.id, "before": f.body, "after": body,
+         "line_shift": len(new) - (end - start)})
+
+
+# ---------------------------------------------------------------- run
+SCALAR_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*) = (-?[0-9.]+(?:[eE][+-]?\d+)?|-?inf|-?nan)$")
+
+
+def cmd_run(args):
+    p, lines = read_doc(args.doc)
+    with tempfile.TemporaryDirectory(prefix="sch-run-") as d:
+        work = Path(d) / "doc"
+        work.mkdir()
+        # A scratch directory with the data files the document reads: the run
+        # may write files (records) next to the document, and the original
+        # directory stays untouched. Only the files named by the document's
+        # data statements are copied.
+        for s in classify(extract_formulas(lines)):
+            if s.kind == "load":
+                src_f = (p.parent / s.path).resolve()
+                if not src_f.is_relative_to(p.parent.resolve()) or not src_f.is_file():
+                    continue  # the run reports the missing file with its line
+                dst = work / s.path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_f, dst)
+        res, cpp = check(p, lines, args.implicit_renames, keep=d)
+        res["doc"] = p.name
+        if not res["ok"]:
+            res["stage"] = "check"
+            out(res)
+        t0 = time.time()
+        b = subprocess.run([CXX, "-std=c++20", "-O2", f"-I{ROOT / 'include'}", str(Path(d) / "p.cpp"),
+                            "-o", str(Path(d) / "p"), "-lpthread"], capture_output=True, text=True)
+        res["build_seconds"] = round(time.time() - t0, 3)
+        if b.returncode:
+            res.update(ok=False, stage="build", diagnostics=[compile_diag(p, lines, b.stderr)])
+            out(res)
+        results = Path(d) / "results"
+        t0 = time.time()
+        try:
+            r = subprocess.run([str(Path(d) / "p"), str(results)], cwd=work, capture_output=True, text=True,
+                               timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            res.update(ok=False, stage="run", diagnostics=[{"stage": "run", "code": "TIMEOUT", "rule": "budget",
+                                                             "message": f"did not finish in {args.timeout} s"}])
+            out(res)
+        res["run_seconds"] = round(time.time() - t0, 3)
+        scalars = {}
+        for ln in r.stdout.splitlines():
+            m = SCALAR_RE.match(ln.strip())
+            if m:
+                scalars[m.group(1)] = float(m.group(2))
+        res["scalars"] = scalars
+        files = {}
+        copied = {s.path for s in classify(extract_formulas(lines)) if s.kind == "load"}
+        for f in sorted(list(results.glob("*.csv")) + [x for x in work.glob("*.csv") if x.name not in copied]):
+            files[f.name] = f.read_text()
+        if args.out:
+            Path(args.out).mkdir(parents=True, exist_ok=True)
+            for name, text in files.items():
+                (Path(args.out) / name).write_text(text)
+        res["files"] = sorted(files)
+        res["file_stats"] = {name: _stats(text) for name, text in files.items()}
+        # The values themselves of small files, for oracles that compare point by point.
+        res["file_values"] = {name: v for name, text in files.items() if len(v := _values(text)) <= 256}
+        if r.returncode:
+            msg = (r.stderr.strip() or r.stdout.strip())[-400:]
+            m = re.search(re.escape(p.name) + r":(\d+): (.*)", msg)
+            line = int(m.group(1)) if m else None
+            fid, body = _formula_at(lines, line) if line else (None, None)
+            code = next((c for pat, c in RUNTIME_CODES if re.search(pat, msg)), "RUNTIME")
+            res.update(ok=False, stage="run", diagnostics=[{"stage": "run", "code": code, "rule": "run time",
+                                                             "line": line, "id": fid, "formula": body,
+                                                             "names": _quoted(msg), "message": msg}])
+        out(res)
+
+
+def _values(text):
+    vals = []
+    for ln in text.splitlines():
+        if ln.startswith("#"):
+            continue
+        for x in ln.split(","):
+            try:
+                vals.append(float(x))
+            except ValueError:
+                pass
+    return vals
+
+
+def _stats(text):
+    vals = _values(text)
+    if not vals:
+        return {"n": 0}
+    return {"n": len(vals), "min": min(vals), "max": max(vals), "max_abs": max(abs(v) for v in vals)}
+
+
+# ---------------------------------------------------------------- verify
+def cmd_verify(args):
+    run = json.loads(Path(args.run).read_text())
+    oracle = json.loads(Path(args.oracle).read_text())
+    checks = []
+    if not run.get("ok"):
+        out({"ok": True, "passed": False, "reason": "the run failed", "stage": run.get("stage"), "checks": []})
+    for name, spec in oracle.get("scalars", {}).items():
+        got = run.get("scalars", {}).get(name)
+        want, rtol, atol = spec["value"], spec.get("rtol", 0.0), spec.get("atol", 0.0)
+        ok = got is not None and abs(got - want) <= atol + rtol * abs(want)
+        checks.append({"check": name, "expected": want, "got": got, "rtol": rtol, "atol": atol, "passed": ok})
+    for name, spec in oracle.get("files", {}).items():
+        st = run.get("file_stats", {}).get(name)
+        if "values" in spec:
+            got = run.get("file_values", {}).get(name)
+            want, rtol, atol = spec["values"], spec.get("rtol", 0.0), spec.get("atol", 0.0)
+            worst = None
+            if got is not None and len(got) == len(want):
+                worst = max(abs(g - w) / (atol + rtol * abs(w)) for g, w in zip(got, want))
+            checks.append({"check": f"{name}:values", "expected": f"{len(want)} values within atol {atol} + rtol {rtol}",
+                           "got": None if worst is None else f"worst {worst:.3g} of the tolerance",
+                           "passed": worst is not None and worst <= 1.0})
+            spec = {k: v for k, v in spec.items() if k not in ("values", "rtol", "atol")}
+        for key, bound in spec.items():
+            stat, op = key.rsplit("_", 1)  # e.g. max_abs_le, min_ge
+            got = None if st is None else st.get(stat)
+            ok = got is not None and (got <= bound if op == "le" else got >= bound)
+            checks.append({"check": f"{name}:{key}", "expected": bound, "got": got, "passed": ok})
+    out({"ok": True, "passed": bool(checks) and all(c["passed"] for c in checks), "checks": checks,
+         "oracle": oracle.get("name", Path(args.oracle).stem)})
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("structure"); s.add_argument("doc"); s.set_defaults(f=cmd_structure)
+    c = sub.add_parser("check"); c.add_argument("doc"); c.add_argument("--implicit-renames", action="store_true")
+    c.set_defaults(f=cmd_check)
+    e = sub.add_parser("edit"); e.add_argument("doc"); e.add_argument("--id", required=True)
+    e.add_argument("--body", required=True); e.add_argument("--out", required=True); e.set_defaults(f=cmd_edit)
+    r = sub.add_parser("run"); r.add_argument("doc"); r.add_argument("--timeout", type=float, default=600)
+    r.add_argument("--out", help="also copy the result files here"); r.add_argument("--implicit-renames", action="store_true")
+    r.set_defaults(f=cmd_run)
+    v = sub.add_parser("verify"); v.add_argument("run"); v.add_argument("oracle"); v.set_defaults(f=cmd_verify)
+    a = ap.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

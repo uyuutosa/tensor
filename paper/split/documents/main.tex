@@ -1,0 +1,449 @@
+\input{../preamble}
+
+\title{Documents as Programs:\\
+Running the Method Section of a Paper with Index-Checked Equations}
+\author{Yu Sato\\ Trait LLC\\ \texttt{sayu819@gmail.com}}
+\date{Preprint, December 2026 --- \href{https://doi.org/10.5281/zenodo.24786242}{doi:10.5281/zenodo.24786242}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A paper's method section reads data, sets initial values, iterates and
+reports; its equations are only part of the computation. We make such a
+section run as written. A document in the LyX math editor is turned into a
+C++ program: inline formulas such as $X_{n,f} \leftarrow \text{data.csv}$,
+$\eta \leftarrow 0.1$ and $t = 1, \ldots, 500$ are conditions, indentation
+is the body of an iteration, and every display equation becomes a
+compile-time index-checked literal, so an index error stops the build at
+the formula's line in the document. Writing a variable under other indices
+renames its axes, which makes Gram matrices and grids evaluated at a second
+point expressible; because a rename by position cannot tell a renamed axis
+from a typo, a document declares which indices are of one kind
+($p,r \in \mathrm{radial}$), and a rename between indices of different kinds
+is an error. On a document whose features and classes have the same number
+of entries, a typo $X_{s,c}$ for $X_{s,f}$ ran silently with the
+unchecked rename and printed a wrong result; with kinds it is refused at
+its line. A built-in Kronecker delta takes the traces a rename cannot write,
+upper and lower indices are summed as in Einstein's convention, and an index
+declared independent runs in threads with bit-identical output. Six
+documents in the repository reproduce independent references, and adding
+the kind declarations to the nine documents that rename left their
+generated programs byte-identical. What a document does not check is its
+algorithm: which statement is in which iteration.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+The companion paper \emph{The Equation Is the Type}~\cite{sato2026type}
+makes a \LaTeX{} equation in named-tensor notation a C++ literal that the
+compiler index-checks against the declared axes of the tensors it is bound
+to. A single checked equation is useful inside hand-written C++. A method
+section, however, is more than its equations: it reads data, sets initial
+values, iterates, and reports, and the order of these steps is part of the
+method. When the steps live in hand-written code next to the paper, the
+paper and the code can drift apart again, one equation at a time.
+
+This paper makes the method section itself the program. A scientist writes
+the section in LyX, a WYSIWYG editor for \LaTeX{}: the data files and the
+initial values as inline formulas, the iterations as an indented list, the
+equations as display formulas. The exporter \code{lyx\_to\_tex.py --program}
+emits one C++ program in which every display equation is a checked literal,
+preceded by a \code{\#line} directive, so that an index error stops the
+compile at the formula's line in the \code{.lyx} file, and a run-time error
+names the line of its condition. Everything else in the document is prose.
+
+Running whole documents raises questions that a single equation does not.
+A computation uses one tensor under several names (a Gram matrix, a grid at
+two points), and named-tensor notation needs a way to say so without
+letting a typo through. A trace needs two axes made equal. Iterations fix an
+index to one value at a time. Some axes are independent and could run in
+parallel, if nothing combines them. This paper answers each of these inside
+the notation and says which part of the answer is checked, by whom, and
+when.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item A document language read from LyX: conditions, statements, records,
+      iterations by indentation with fixed indices, and its translation to
+      a C++ program whose equations are checked literals
+      (\Cref{sec:lang}).
+\item Renaming by indices with \emph{index kinds}: a variable written under
+      other indices denotes the same values along renamed axes, and a
+      rename is allowed only between indices that the document declares of
+      one kind (\Cref{sec:rename}).
+\item A built-in Kronecker delta, upper and lower indices in documents,
+      operation rules, and independent indices run in threads with
+      bit-identical output (\Cref{sec:more}).
+\item An evaluation on the documents of the repository: agreement with
+      independent references, a typo experiment for renames, the cost of
+      declaring kinds, and what remains unchecked (\Cref{sec:eval}).
+\end{enumerate}
+The eight scientific papers written in this language are reported in the
+third paper of the series~\cite{sato2026cases}. The first version of this
+material was Section~5 of the preprint \emph{The Equation Is the Type},
+version~3~\cite{sato2026v3}; index kinds and heights in documents are new
+here.
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Literate programming and executable papers.}
+Knuth's literate programming writes a program as a text for people, from
+which the code is extracted~\cite{knuth1984literate}; notebooks and
+reproducible-document tools interleave code with prose and run it. In both,
+the code is a second text beside the mathematics: the equation in the paper
+and the expression that runs are written separately and can disagree. Here
+the display equation is the code, and prose is ignored.
+
+\paragraph{Executable mathematical notation.}
+I$\heartsuit$LA compiles a linear-algebra notation to code in several
+languages~\cite{li2021iheartla}, and H$\heartsuit$rtDown embeds it in
+documents that interleave prose, formulas and generated
+code~\cite{li2022heartdown}; this is the closest prior work on executable
+papers written in mathematical notation. Its domain is linear algebra with
+typed matrices and vectors; ours is named axes with explicit or
+height-paired summation, checked against the axes of the data by the C++
+compiler, and documents with iterations, records and data files. We have
+not compared the two systems on common examples, and a fair comparison
+would need to start from computations both can express.
+
+\paragraph{Papers as agents.}
+Paper2Agent turns published papers and their code into tools that an AI
+agent can call~\cite{miao2026paper2agent}. It starts from existing papers
+and repositories; our documents are written to be executed, so the
+executed equations are the printed ones. The two are complementary: a
+document of this kind has a machine-readable list of its inputs, outputs
+and checked equations that a tool layer could expose.
+
+\paragraph{Sorts of axes.}
+A 2026 proposal gives axes sorts in named-tensor
+notation~\cite{sepulveda2026typed}. Our index kinds are a minimal form of
+this idea, used for one purpose: to decide which renames are intended.
+
+% =====================================================================
+\section{The Document Language}
+\label{sec:lang}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright}p{0.45\columnwidth} >{\raggedright\arraybackslash}p{0.5\columnwidth}@{}}
+\toprule
+\textbf{Formula in the document} & \textbf{Meaning} \\
+\midrule
+$X_{n,f} \leftarrow \text{iris\_X.csv}$ & read a tensor; the subscript names its axes \\
+$W_{f,c} \leftarrow 0$, $\eta \leftarrow 0.1$ & initial value; extents from the data that used each label \\
+$t = 1, \ldots, 500$ & iterate the deeper paragraphs below \\
+$z_{n,c} = \sum_f X_{n,f}W_{f,c} + b_c$ & definition: a checked literal \\
+$W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}$ & update: its right-hand side is a checked literal \\
+$x_{n,l} \rightarrow \text{orbit.csv}$ & append the tensor to a file each time \\
+$p,r \in \mathrm{radial}$ & $p$ and $r$ are of one kind (\Cref{sec:rename}) \\
+$\forall n$ & $n$ is independent (\Cref{sec:more}) \\
+\bottomrule
+\end{tabular}
+\caption{What the exporter reads. Any other formula is prose.}
+\label{tab:forms}
+\end{table}
+
+\paragraph{Conditions and statements.}
+\Cref{tab:forms} lists the forms. A read takes its axis labels from the
+subscript and its extents from the file. An initial value takes each axis's
+extent from the data file that first used the label, so a document never
+states a size; a label used with two extents stops the run with the line of
+the condition. A display equation $z = \ldots$ defines a tensor, and
+$W \leftarrow W - \eta G$ updates one; both right-hand sides are checked
+literals (an update is checked on a renamed left-hand side, since an
+equation may not use its own left-hand variable). After the run the
+program prints every scalar it computed and writes the other results to
+CSV files.
+
+\paragraph{Iterations by indentation.}
+An algorithm in a paper marks the body of a loop by indentation, and so does
+the document: an iteration in a list item owns the deeper paragraphs below
+it, and iterations nest. Inside $s = 1, \ldots, 12$ the index $s$ is a
+fixed number, not an axis: $a_{s,m}$ is row $s$ of a Butcher tableau and
+$K_{n,s,l} \leftarrow \ldots$ writes stage $s$. An explicit Runge--Kutta
+method~\cite{hairer1993ode} is therefore written exactly as printed:
+\begin{lstlisting}
+t = 1, ..., 14400
+   s = 1, ..., 12
+      Y_{n,l} = x_{n,l} + h \sum_{m} a_{s,m} K_{n,m,l}
+      ... (the field B_{n,l} at Y and the step rho_n / G_n)
+      K_{n,s,l} <- \frac{\rho_{n} B_{n,l}}{G_{n}}
+   x_{n,l} <- x_{n,l} + h \sum_{m} b_{m} K_{n,m,l}
+   x_{n,l} -> orbit.csv
+\end{lstlisting}
+
+\paragraph{Translation.}
+Each display equation becomes a \code{\_tex} literal preceded by
+\code{\#line $k$ "doc.lyx"}; its result type is inferred from the
+left-hand side when it is first defined, so a later assignment with other
+labels is a compile error. Data are read into tensors whose labels are the
+subscripts of the condition, so the binding check of the companion
+paper~\cite{sato2026type} compares every equation with the axes of the data
+as declared in the document. A fixed index becomes a slice of the bound
+tensor. The generator itself checks what is a property of the document
+rather than of one equation: that a variable has a value before it is used,
+the number of indices of every use, renames (\Cref{sec:rename}), the uses
+of $\delta$ and the independence of a $\forall$ index (\Cref{sec:more}).
+Extents and file contents are checked at run time.
+
+% =====================================================================
+\section{Renaming by Indices, and Index Kinds}
+\label{sec:rename}
+
+\paragraph{Why renames.}
+Named-tensor notation needs a renaming operator wherever one tensor meets
+itself along the same axis: a Gram matrix $\sum_f x_{i,f}x_{j,f}$, or a grid
+$R_r$ used as a function of a second grid point $p$. A single equation
+rejects a variable used with two subscript sets (check C7 of the companion
+paper), because a second subscript set is exactly what a mistyped
+subscript looks like. In a document, a variable written under other indices
+than it was declared with denotes the same values along renamed axes,
+matched by position: after $R_r \leftarrow \ldots$, $R_p$ is the grid along
+$p$; after $M_{e,c} = \ldots$, $M_{e,d}$ is $M$ with its second axis called
+$d$. The generator inserts the rename (\code{tex::program::relabel}) before
+the statement, so the equation that reaches the compiler sees two variables
+and C7 still holds. Writing the declared indices in another order
+($M_{c,e}$) names the same axes, as everywhere in the notation; it is not a
+transpose. A use with a different number of indices is an error, and so is
+a rename that changes an index's height (\Cref{sec:more}).
+
+\paragraph{The hole.}
+A rename by position cannot tell a renamed axis from a typo. Consider a
+document that reads $X_{s,f}$ (samples by features) and $W_{f,c}$
+(features by classes) and computes $Y_{s,c} = \sum_f X_{s,f}W_{f,c}$. If
+the author types $X_{s,c}$ for $X_{s,f}$, the generator reads it as $X$
+renamed along the class axis $c$; the equation is then index-correct, and
+when the document has as many classes as features, every extent agrees and
+the program runs. The C7 check, which catches this in a single equation,
+is exactly what renaming relaxes. An external review of the version-3
+preprint singled out this interaction as the first thing to settle before
+building on the guarantee; we reproduced it (\Cref{sec:eval-typo}).
+
+\paragraph{Index kinds.}
+A textbook says which indices range over what: ``Latin indices run over
+space, Greek over spacetime''. A document now says it in a formula,
+$i,j,k,l \in \mathrm{space}$: the indices on the left are of one kind, and
+the kind is a name, not a range. A rename may map an index only to another
+of its kind. With $f,g \in \mathrm{features}$ declared, $X_{s,g}$ for the
+Gram matrix is accepted and $X_{s,c}$ is not:
+\begin{lstlisting}
+typo.lyx:118: 'X' is declared with _{s,f} but written with _{s,c}:
+no statement says 'f' and 'c' are of one kind. If the axis is meant
+to be renamed, write 'f,c \in <kind>' in the document; otherwise the
+index is a typo
+\end{lstlisting}
+An index belongs to at most one kind; a second declaration is an error. A
+document that renames must therefore say, once, which of its indices are
+interchangeable---which is what a careful paper says anyway. The kind
+declaration is a formula with no equals sign and no arrow, so it is
+typeset as written and is ignored by older versions of the exporter. The
+option \code{--implicit-renames} restores the unchecked rename for
+documents written before the check.
+
+\paragraph{What a kind is not.}
+A kind carries no extent, unit or coordinate system. Two indices of one
+kind may still have different extents (a run-time error), and a rename
+between two coordinate systems of the same kind is accepted. Kinds decide
+one question---is this rename intended---and nothing else.
+
+% =====================================================================
+\section{Traces, Heights, Rules and Independent Indices}
+\label{sec:more}
+
+\paragraph{The Kronecker delta.}
+A rename cannot make two axes of one tensor equal, so a trace over two
+lower indices still needs a delta: $\mathrm{Tr}_n = \sum_{p,k}
+\delta_{p,k} R_{n,k,p}$. When a document does not define $\delta$, each
+$\delta_{a,b}$ is the identity on $a$ and $b$, built before the first
+statement that uses it (\code{tex::program::eye}); the two labels share one
+extent, taken from whichever is known. Using $\delta$ with one index, the
+same index twice, or two labels of unknown extent is an error at the line.
+
+\paragraph{Upper and lower indices.}
+A document may write superscripts. In a product an upper and a lower index
+of one name are summed without $\sum$, and within one variable the pair is
+a trace~\cite{sato2026type}. The fixed stage index and the records keep
+heights: a Runge--Kutta stage is written
+$K_{s}{}^{l} \leftarrow A^{l}{}_{j}\,Y^{j}$, a scalar product
+$c = e_{l}\,x^{l}$, and a Euclidean norm, which needs a metric, as
+$\delta_{l,j}\,x^{l}x^{j}$. A rename keeps each index's height; a rename
+that lowers an index ($Y_{j}$ for a declared $Y^{l}$) is refused, because
+lowering needs the metric, which the document must write out. An index has
+one extent at both heights.
+
+\paragraph{Operation rules.}
+Operations that are neither elementwise arithmetic nor reductions are rules
+of the companion paper (\code{K}, \code{E}, \code{solve}, \code{pow},
+\ldots); they are written as \code{\textbackslash operatorname\{$f$\}}
+and checked like any operator, so a document can call an elliptic integral
+or a linear solve instead of writing it as an iteration.
+
+\paragraph{Independent indices.}
+Many computations are independent along one axis---separate field lines or
+rays. A document declares it with $\forall n$. The generator then checks
+that no step combines different $n$: a statement whose result lacks $n$
+while an operand has it (a sum over $n$, a scalar taken from a row) is
+rejected. The steps run once per part of $n$, each part in its own thread
+(\code{TENSOR\_THREADS}, default the hardware threads), and the parts'
+results and records are joined in order. Each part does the arithmetic of
+the serial run on its rows, so the output is identical bit for bit.
+
+% =====================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+We ask: \textbf{RQ1} do documents compute what independent references
+compute; \textbf{RQ2} does the kind check refuse renaming typos that the
+positional rename lets through, and what does it cost the author; and
+\textbf{RQ3} what does a document leave unchecked. The documents are the
+fixtures in \code{lyx-export/fixtures/program/}, each run by a step of the
+repository's CI, and the scientific papers of the third
+paper~\cite{sato2026cases}.
+
+\subsection{RQ1: Agreement with references}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright}p{0.36\columnwidth} >{\raggedright}p{0.28\columnwidth} >{\raggedright\arraybackslash}p{0.3\columnwidth}@{}}
+\toprule
+\textbf{Document} & \textbf{Reference} & \textbf{Result} \\
+\midrule
+softmax regression (200 steps) & NumPy, same steps & $L = 0.0723713$, all printed digits \\
+Runge--Kutta oscillator, nested stage loop & $\cos 1$ to RK4 accuracy & $c = 0.540303$ \\
+the same with built-in $\delta$ & the version reading $\delta$ & trajectory byte-identical \\
+the same with upper and lower indices & the lower-index version & $x$ and $K$ bit-identical \\
+seven oscillators, $\forall n$ & one part & three parts byte-identical \\
+Grad--Shafranov equilibrium & NumPy, same discretisation & $\lambda = 0.565255$, $\nu = 0.235734$ \\
+the same with rules and renames & the version above & $\lambda = 0.565254$, $\nu$ equal \\
+Gram matrix with kinds & by hand & $u = 49$, $t = 261$ \\
+\bottomrule
+\end{tabular}
+\caption{The fixture documents and their references (checked in CI). The
+equilibrium with rules differs in the sixth digit of $\lambda$ because the
+other version writes $\pi$ as $3.141593$.}
+\label{tab:fixtures}
+\end{table}
+
+\Cref{tab:fixtures} lists the fixtures. Each runs as written and matches
+its reference: an independent NumPy computation, an analytical value, or a
+second document that computes the same thing differently (a delta read from
+a file versus built in, lower versus upper indices, one part versus three).
+The last kind of reference checks the language rather than the science:
+two ways of writing the same method must give the same numbers, and they
+give them to the bit. The eight scientific papers, with 279 equations and
+their own references, are reported separately~\cite{sato2026cases}.
+
+\subsection{RQ2: The renaming typo}
+\label{sec:eval-typo}
+
+\paragraph{Setup.}
+\code{rename\_kinds.lyx} reads $X_{s,f}$ ($2 \times 3$) and $W_{f,c}$
+($3 \times 3$), computes $Y_{s,c} = \sum_f X_{s,f}W_{f,c}$ and
+$u = \sum_{s,c} Y_{s,c}$, and a Gram matrix
+$S_{f,g} = \sum_s X_{s,f}X_{s,g}$ and its sum $t$, with
+$f,g \in \mathrm{features}$ declared. Features and classes both have three
+entries, so a typo of $f$ as $c$ changes no extent. We replace $X_{s,f}$ in
+$Y$ by $X_{s,c}$, and separately remove the kind declaration.
+
+\paragraph{Result.}
+\begin{center}\footnotesize
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{document} & \textbf{unchecked rename} & \textbf{with kinds} \\
+\midrule
+as written & $u = 49$, $t = 261$ & $u = 49$, $t = 261$ \\
+typo $X_{s,c}$ & runs, $u = 53$ (wrong) & refused at its line \\
+no kind statement & runs & Gram rename refused \\
+\bottomrule
+\end{tabular}
+\end{center}
+With the positional rename the typo is silent: it compiles, runs and prints
+a wrong $u$. With kinds it is refused before anything is compiled, and the
+message names the two indices. Without the kind statement, the intended
+Gram-matrix rename is refused too: the check does not guess. All three
+cases are a step of the repository's CI.
+
+\paragraph{Cost to the author.}
+Nine documents in the repository rename axes: two fixtures and seven of the
+eight scientific papers. We collected the renames each one performs and
+grouped the indices that are renamed into each other; every group turned
+out to be one physical kind---spacetime indices in the geodesic and Ricci
+papers, spatial components in the field-line and stress papers, radial and
+vertical grid points and coils in the equilibrium papers, the state
+components of the oscillator. Each document needed one sentence, such as
+``indices renamed into each other are of one kind:
+$c,e,i,j,k,l,p,q \in \mathrm{spacetime}$''. With these sentences, the C++
+generated for all 17 program documents in the repository is byte-identical
+to that of the exporter before the check, so every reported result is
+unchanged. No document needed a kind that mixed two physical meanings,
+which is weak evidence that the rule matches how these papers already use
+their indices; it is not evidence about papers written by others.
+
+\subsection{RQ3: What a document leaves unchecked}
+
+Every equation and every right-hand side of an update is checked by the
+compiler, and the generator checks the properties of the document listed
+in \Cref{sec:lang}. What nothing checks is the \emph{structure} of the
+algorithm: which statements belong to which iteration, and in what order.
+While the geodesic paper of the case studies was being written, the
+position update was three times placed one level too deep, inside the
+Runge--Kutta stage loop instead of after it; every equation was
+index-correct, the document compiled and ran, and the error was found only
+by an exactly conserved quantity that the paper also computes. Numerals are
+not checked either: a literal keeps six decimals, so $\pi$ written as
+$3.141593$ shows up in the sixth digit of an elliptic integral. Both are
+reported with the case studies~\cite{sato2026cases}; they are the reason
+each of those papers carries an independent check of its result.
+
+\paragraph{Parallel runs.}
+For the record of what $\forall$ buys: a field-line paper of 160 lines and
+960 steps ran in 10\,s on 20 threads instead of 103\,s serially, on the
+machine of the companion paper's measurements, with byte-identical output.
+
+% =====================================================================
+\section{Discussion and Limitations}
+
+\paragraph{What the document buys.}
+There is no second, hand-written version of the computation that could
+drift from the paper: the equations printed are the equations run, the
+data files named are the data read, and an index error points to the
+formula in the document. The same document typesets as the paper.
+
+\paragraph{Limitations.}
+Index kinds are names; they carry no extent, unit or coordinate system.
+Renames are matched by position, so the reader must know the declaration's
+axis order. Iteration structure and numerals are not checked. Only LyX is
+read; other editors would need their own reader, though the language is the
+\LaTeX{} of the formulas. The documents in the repository were written by
+the author of the exporter, and the evidence that kinds fit how scientists
+use indices comes from nine of them. Evaluation uses loops, with threads
+for large operations and independent indices; documents are not fast.
+The implementation is a single-author research prototype.
+
+% =====================================================================
+\section{Conclusion}
+A method section written in a math editor can run as written: its
+conditions read data and set initial values, its indentation is its
+iteration structure, and its equations are checked by the compiler against
+the axes of the data. Renaming by indices, which documents need, re-opened
+a hole that the single-equation check had closed; declaring index kinds, as
+textbooks do, closes it again at the cost of one sentence per document, and
+leaves every computed result unchanged.
+
+\paragraph{Availability.}
+\url{https://github.com/uyuutosa/tensor}, tag \code{paper-split-preprint}: \code{lyx-export/}
+(\code{lyx\_program.py}, \code{fixtures/program/}),
+\code{include/tensor/tex/program.hpp}, and the CI workflow
+\code{.github/workflows/lyx-export-ci.yml}.
+
+\bibliographystyle{plain}
+\bibliography{../refs}
+
+\end{document}

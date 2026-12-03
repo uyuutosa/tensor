@@ -1,0 +1,352 @@
+{
+ "bases": {
+  "softmax_regression": {
+   "doc": "lyx-export/fixtures/program/softmax_regression.lyx",
+   "oracle": "harness/oracles/softmax_regression.json",
+   "purpose": "Softmax regression trained by gradient descent on six samples; it prints the cross-entropy L after training."
+  },
+  "rename_kinds": {
+   "doc": "lyx-export/fixtures/program/rename_kinds.lyx",
+   "oracle": "harness/oracles/rename_kinds.json",
+   "purpose": "The product Y = XW and the Gram matrix S of X; it prints u, the sum of Y, and t, the sum of S."
+  },
+  "runge_kutta_oscillator": {
+   "doc": "lyx-export/fixtures/program/runge_kutta_oscillator.lyx",
+   "oracle": "harness/oracles/runge_kutta_oscillator.json",
+   "purpose": "Ten classical Runge-Kutta steps of h = 0.1 for the harmonic oscillator, starting at (1, 0); it prints c, the projection of the end point on the start, and r, its squared length."
+  },
+  "rk4_einstein": {
+   "doc": "lyx-export/fixtures/program/rk4_einstein.lyx",
+   "oracle": "harness/oracles/rk4_einstein.json",
+   "purpose": "The same Runge-Kutta oscillator written with upper and lower indices; it prints c and r."
+  },
+  "iris": {
+   "doc": "paper/v3/cases/iris/iris.lyx",
+   "oracle": "harness/oracles/iris.json",
+   "purpose": "Softmax regression on the 150 iris flowers, 500 steps of gradient descent; it prints the cross-entropy L and the mean probability A of the true class."
+  },
+  "equilibrium": {
+   "doc": "lyx-export/fixtures/program/equilibrium/equilibrium.lyx",
+   "oracle": "harness/oracles/equilibrium.json",
+   "purpose": "A free-boundary Grad-Shafranov equilibrium solved by Picard iteration with coil currents fitted to shape points; it prints lambda (the flux at the magnetic axis) and nu (the flux at the X point)."
+  },
+  "ricci_charged": {
+   "doc": "paper/v3/cases/ricci/ricci.lyx",
+   "oracle": "harness/oracles/ricci_charged.json",
+   "purpose": "The Ricci tensor of the Kerr-Newman metric (Q = 0.5) by finite differences; it writes the trace of the mixed tensor (which must vanish for this metric) and the size of the tensor at each point."
+  }
+ },
+ "tasks": [
+  {
+   "id": "softmax-index",
+   "base": "softmax_regression",
+   "category": "index",
+   "edits": [
+    {
+     "id": "f8",
+     "body": "z_{n,c}=\\sum_{f}X_{n,f}W_{f,n}+b_{c}"
+    }
+   ],
+   "note": "W is indexed by the sample n instead of the class c"
+  },
+  {
+   "id": "softmax-sign",
+   "base": "softmax_regression",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f10",
+     "body": "W_{f,c}\\leftarrow W_{f,c}+\\frac{\\eta}{N}\\sum_{n}X_{n,f}\\left(p_{n,c}-Y_{n,c}\\right)"
+    }
+   ],
+   "note": "gradient ascent instead of descent"
+  },
+  {
+   "id": "softmax-numeral",
+   "base": "softmax_regression",
+   "category": "numeral",
+   "edits": [
+    {
+     "id": "f6",
+     "body": "\\eta\\leftarrow0.02"
+    }
+   ],
+   "note": "learning rate 0.02 instead of 0.2"
+  },
+  {
+   "id": "softmax-normaliser",
+   "base": "softmax_regression",
+   "category": "sum",
+   "edits": [
+    {
+     "id": "f9",
+     "body": "p_{n,c}=\\frac{\\exp z_{n,c}}{\\exp z_{n,c}}"
+    }
+   ],
+   "note": "the softmax denominator lost its sum over classes"
+  },
+  {
+   "id": "softmax-loss-sum",
+   "base": "softmax_regression",
+   "category": "sum",
+   "edits": [
+    {
+     "id": "f12",
+     "body": "L=-\\frac{1}{N}Y_{n,c}\\log p_{n,c}"
+    }
+   ],
+   "note": "the loss lost its sum over samples and classes"
+  },
+  {
+   "id": "softmax-iterations",
+   "base": "softmax_regression",
+   "category": "iteration",
+   "edits": [
+    {
+     "id": "f7",
+     "body": "t=1,\\ldots,20"
+    }
+   ],
+   "note": "20 training steps instead of 200"
+  },
+  {
+   "id": "rename-typo",
+   "base": "rename_kinds",
+   "category": "index",
+   "edits": [
+    {
+     "id": "f10",
+     "body": "Y_{s,c}=\\sum_{f}X_{s,c}W_{f,c}"
+    }
+   ],
+   "note": "X written with the class index c instead of the feature index f"
+  },
+  {
+   "id": "gram-free-index",
+   "base": "rename_kinds",
+   "category": "index",
+   "edits": [
+    {
+     "id": "f12",
+     "body": "S_{f,g}=\\sum_{s}X_{s,f}X_{s,f}"
+    }
+   ],
+   "note": "the second factor repeats f instead of g"
+  },
+  {
+   "id": "rk4-stage-index",
+   "base": "runge_kutta_oscillator",
+   "category": "index",
+   "edits": [
+    {
+     "id": "f11",
+     "body": "Y_{l}=x_{l}+h\\sum_{m}a_{m,s}K_{m,l}"
+    }
+   ],
+   "note": "the Butcher table is read transposed"
+  },
+  {
+   "id": "rk4-step-factor",
+   "base": "runge_kutta_oscillator",
+   "category": "factor",
+   "edits": [
+    {
+     "id": "f14",
+     "body": "x_{l}\\leftarrow x_{l}+\\sum_{m}b_{m}K_{m,l}"
+    }
+   ],
+   "note": "the step size h is missing from the update"
+  },
+  {
+   "id": "rk4-numeral",
+   "base": "runge_kutta_oscillator",
+   "category": "numeral",
+   "edits": [
+    {
+     "id": "f6",
+     "body": "h\\leftarrow0.01"
+    }
+   ],
+   "note": "step 0.01 instead of 0.1"
+  },
+  {
+   "id": "rk4-direction",
+   "base": "runge_kutta_oscillator",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f13",
+     "body": "K_{s,l}\\leftarrow-\\sum_{j}A_{l,j}Z_{j}"
+    }
+   ],
+   "note": "the oscillator turns the other way"
+  },
+  {
+   "id": "einstein-height",
+   "base": "rk4_einstein",
+   "category": "height",
+   "edits": [
+    {
+     "id": "f14",
+     "body": "c=e_{l}x_{l}"
+    }
+   ],
+   "note": "x is written with a lower index although it is declared upper"
+  },
+  {
+   "id": "einstein-sign",
+   "base": "rk4_einstein",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f13",
+     "body": "x^{l}\\leftarrow x^{l}-h\\sum_{m}b_{m}K_{m}{}^{l}"
+    }
+   ],
+   "note": "the update subtracts the step"
+  },
+  {
+   "id": "iris-sign",
+   "base": "iris",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f13",
+     "body": "W_{f,c}\\leftarrow W_{f,c}+\\eta G_{f,c}"
+    }
+   ],
+   "note": "gradient ascent on W"
+  },
+  {
+   "id": "iris-normaliser",
+   "base": "iris",
+   "category": "sum",
+   "edits": [
+    {
+     "id": "f10",
+     "body": "p_{n,c}=\\frac{\\exp z_{n,c}}{\\sum_{n}\\exp z_{n,c}}"
+    }
+   ],
+   "note": "the softmax sums over samples instead of classes"
+  },
+  {
+   "id": "iris-dropped-term",
+   "base": "iris",
+   "category": "term",
+   "edits": [
+    {
+     "id": "f11",
+     "body": "G_{f,c}=\\frac{1}{N}\\sum_{n}X_{n,f}p_{n,c}"
+    }
+   ],
+   "note": "the gradient lost the -Y term"
+  },
+  {
+   "id": "equilibrium-kind",
+   "base": "equilibrium",
+   "category": "index",
+   "edits": [
+    {
+     "id": "f77",
+     "body": "M_{e,c}=\\sum_{r,z}L_{e,r,c}H_{r,z,c}"
+    }
+   ],
+   "note": "the vertical grid index z is written as the coil index c"
+  },
+  {
+   "id": "equilibrium-sign",
+   "base": "equilibrium",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f104",
+     "body": "\\psi_{r,z}=F_{r,z}-\\sum_{c}H_{r,z,c}J_{c}"
+    }
+   ],
+   "note": "the coil flux is subtracted"
+  },
+  {
+   "id": "equilibrium-iterations",
+   "base": "equilibrium",
+   "category": "iteration",
+   "edits": [
+    {
+     "id": "f100",
+     "body": "t=1,\\ldots,4"
+    }
+   ],
+   "note": "4 Picard iterations instead of 40"
+  },
+  {
+   "id": "ricci-sign",
+   "base": "ricci_charged",
+   "category": "sign",
+   "edits": [
+    {
+     "id": "f56",
+     "body": "R_{n,i,j}=\\mathrm{Ra}_{n,i,j}-\\mathrm{Rb}_{n,i,j}+\\mathrm{Rc}_{n,i,j}+\\mathrm{Rd}_{n,i,j}"
+    }
+   ],
+   "note": "the product of Christoffel symbols has the wrong sign"
+  },
+  {
+   "id": "rk4-transpose",
+   "base": "runge_kutta_oscillator",
+   "category": "order",
+   "edits": [
+    {
+     "id": "f13",
+     "body": "K_{s,l}\\leftarrow\\sum_{j}A_{j,l}Z_{j}"
+    }
+   ],
+   "note": "A written with its indices swapped (meant as a transpose)"
+  },
+  {
+   "id": "einstein-transpose",
+   "base": "rk4_einstein",
+   "category": "order",
+   "edits": [
+    {
+     "id": "f12",
+     "body": "K_{s}{}^{l}\\leftarrow A_{j}{}^{l}Y^{j}"
+    }
+   ],
+   "note": "A written with its indices swapped (meant as a transpose)"
+  },
+  {
+   "id": "equilibrium-swap",
+   "base": "equilibrium",
+   "category": "order",
+   "edits": [
+    {
+     "id": "f77",
+     "body": "M_{e,c}=\\sum_{r,z}L_{e,z,r}H_{r,z,c}"
+    }
+   ],
+   "note": "the grid indices of L are swapped"
+  },
+  {
+   "id": "ricci-slot",
+   "base": "ricci_charged",
+   "category": "order",
+   "edits": [
+    {
+     "id": "f41",
+     "body": "\\Gamma_{n,o,k,i,j}=\\sum_{l}\\mathrm{gi}_{n,o,k,l}\\Omega_{n,o,i,l,j}"
+    }
+   ],
+   "note": "two slots of Omega are swapped"
+  }
+ ],
+ "excluded": [
+  {
+   "id": "ricci-sign-rb",
+   "base": "ricci_charged",
+   "edit": {
+    "id": "f56",
+    "body": "R_{n,i,j}=\\mathrm{Ra}_{n,i,j}+\\mathrm{Rb}_{n,i,j}+\\mathrm{Rc}_{n,i,j}-\\mathrm{Rd}_{n,i,j}"
+   },
+   "why": "The term Rb (the derivative of the contracted Christoffel symbol) is below 5e-11 for this metric: in Kerr-Schild coordinates det g = -1, so the contraction vanishes. Its sign changes the result by less than the finite-difference error, so no oracle on this input can tell; the error needs a metric with det g not constant to show."
+  }
+ ]
+}

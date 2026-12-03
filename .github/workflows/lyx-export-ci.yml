@@ -15,11 +15,13 @@ on:
     branches: [develop, main]
     paths:
       - 'lyx-export/**'
+      - 'include/tensor/tex/**'
       - '.github/workflows/lyx-export-ci.yml'
   pull_request:
     branches: [develop, main]
     paths:
       - 'lyx-export/**'
+      - 'include/tensor/tex/**'
       - '.github/workflows/lyx-export-ci.yml'
 
 concurrency:
@@ -42,9 +44,257 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="$(python3 lyx-export/lyx_to_tex.py lyx-export/example.lyx)"
-          # Compare against the golden file. `diff -u` returns 0 only on
-          # exact match; any divergence prints the unified diff and fails
-          # the job.
-          diff -u <(printf '%s' "${out}") lyx-export/example.cpp.expected
+          # Compare the translator's output byte-for-byte with the golden file.
+          # (Capturing it in "$(...)" would strip the trailing newline that the
+          # translator emits and the golden file contains, so diff the stream.)
+          diff -u <(python3 lyx-export/lyx_to_tex.py lyx-export/example.lyx) lyx-export/example.cpp.expected
           echo "OK: lyx_to_tex.py output matches example.cpp.expected"
+
+      - name: Checked export of a file written by LyX itself
+        shell: bash
+        run: |
+          set -euo pipefail
+          # LyX writes the start of a formula on the header line
+          # ("\begin_inset Formula \["); the hand-written example above does
+          # not, so this fixture (produced by LyX 2.3's tex2lyx) covers it.
+          diff -u <(python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/lyx23_native.lyx --checked) \
+                  lyx-export/fixtures/lyx23_native.checked.cpp.expected
+          # The checked output must compile: every equation passes the checker.
+          g++ -std=c++20 -fsyntax-only -Iinclude -x c++ lyx-export/fixtures/lyx23_native.checked.cpp.expected
+          echo "OK: checked export of a native LyX file matches and compiles"
+
+      - name: Run a document as a program (--program)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The fixture is a short paper: data files, initial values, an
+          # iteration and equations. It is turned into a program, compiled
+          # (every equation index-checked) and run; the loss must match the
+          # value computed independently with numpy (0.0723713).
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/softmax_regression.lyx \
+            --program --output "$RUNNER_TEMP/prog.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/prog.cpp" -o "$RUNNER_TEMP/prog"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/prog" "$RUNNER_TEMP/out")
+          echo "$out"
+          grep -qx 'L = 0.0723713' <<<"$out"
+          grep -qx 'iterations: 200' <<<"$out"
+          echo "OK: the document ran and its loss matches numpy"
+
+      - name: Run an indented algorithm (nested iterations, fixed stage index, recording)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Classical Runge-Kutta written the way a paper writes it: an outer
+          # iteration over time steps, an inner one over stages s whose index is
+          # fixed inside (a_{s,m}, K_{s,l}), and x recorded at every step. The
+          # result must match numpy (cos 1 to RK4 accuracy: 0.540303).
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/runge_kutta_oscillator.lyx \
+            --program --output "$RUNNER_TEMP/rk4.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rk4.cpp" -o "$RUNNER_TEMP/rk4"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/rk4" "$RUNNER_TEMP/rk4out")
+          echo "$out"
+          grep -qx 'c = 0.540303' <<<"$out"
+          test "$(wc -l < lyx-export/fixtures/program/trajectory.csv)" -eq 11
+          echo "OK: nested iterations ran and match numpy"
+          # The same document with the built-in Kronecker delta: \delta_{j,l}
+          # is no longer read from identity2.csv, and the run is the same.
+          mv lyx-export/fixtures/program/trajectory.csv "$RUNNER_TEMP/traj_loaded.csv"
+          sed 's/\$\\delta_{j,l}\\leftarrow\\text{identity2.csv}\$/$\\delta_{j,l}$/' \
+            lyx-export/fixtures/program/runge_kutta_oscillator.lyx > lyx-export/fixtures/program/rk_delta.lyx
+          ! grep -q identity2 lyx-export/fixtures/program/rk_delta.lyx
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/rk_delta.lyx \
+            --program --output "$RUNNER_TEMP/rkd.cpp"
+          grep -q 'tp::eye<double, "j", "l">' "$RUNNER_TEMP/rkd.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rkd.cpp" -o "$RUNNER_TEMP/rkd"
+          (cd lyx-export/fixtures/program && "$RUNNER_TEMP/rkd" "$RUNNER_TEMP/rkdout")
+          cmp lyx-export/fixtures/program/trajectory.csv "$RUNNER_TEMP/traj_loaded.csv"
+          for f in x Z; do cmp "$RUNNER_TEMP/rk4out/$f.csv" "$RUNNER_TEMP/rkdout/$f.csv"; done
+          rm lyx-export/fixtures/program/rk_delta.lyx lyx-export/fixtures/program/trajectory.csv
+          echo "OK: the built-in Kronecker delta gives the same run"
+
+      - name: Run the oscillator with index heights (Einstein summation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rk4_einstein.lyx is the oscillator above written with upper and
+          # lower indices: A^{l}{}_{j} Y^{j} is summed without \sum, the stage
+          # sums stay explicit, Y^{j} renames Y^{l} keeping its height, and the
+          # norm is \delta_{l,j} x^{l} x^{j}. It must give the same numbers.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/rk4_einstein.lyx \
+            --program --output "$RUNNER_TEMP/rke.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/rke.cpp" -o "$RUNNER_TEMP/rke"
+          out=$(cd lyx-export/fixtures/program && "$RUNNER_TEMP/rke" "$RUNNER_TEMP/rkeout")
+          echo "$out"
+          grep -qx 'c = 0.540303' <<<"$out"
+          grep -qx 'r = 1' <<<"$out"
+          grep -q 'x\[^l=2\]' <<<"$out"
+          # A rename that changes an index's height is refused (it needs the metric).
+          sed 's/A^{l}{}_{j}Y^{j}/A^{l}{}_{j}Y_{j}/' lyx-export/fixtures/program/rk4_einstein.lyx > "$RUNNER_TEMP/lowered.lyx"
+          if python3 lyx-export/lyx_to_tex.py "$RUNNER_TEMP/lowered.lyx" --program --output "$RUNNER_TEMP/lowered.cpp" \
+               2> "$RUNNER_TEMP/lowered.err"; then
+            echo "expected the height-changing rename to be refused"; exit 1
+          fi
+          grep -q "keeps each index's height" "$RUNNER_TEMP/lowered.err"
+          echo "OK: index heights run and match the lower-index document"
+
+      - name: Refuse a rename between indices of different kinds
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rename_kinds.lyx writes X twice under two feature indices (a Gram
+          # matrix) and says they are of one kind (f,g \in features). Three
+          # features and three classes: a typo of f as c changes no extent.
+          d=lyx-export/fixtures/program
+          python3 lyx-export/lyx_to_tex.py $d/rename_kinds.lyx --program --output "$RUNNER_TEMP/kinds.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/kinds.cpp" -o "$RUNNER_TEMP/kinds"
+          out=$(cd $d && "$RUNNER_TEMP/kinds" "$RUNNER_TEMP/kindsout")
+          echo "$out"
+          grep -qx 'u = 49' <<<"$out"
+          grep -qx 't = 261' <<<"$out"
+          # The typo X_{s,c} for X_{s,f} is refused at its line ...
+          sed 's/X_{s,f}W_{f,c}/X_{s,c}W_{f,c}/' $d/rename_kinds.lyx > $d/typo.lyx
+          grep -q 'X_{s,c}W' $d/typo.lyx
+          if python3 lyx-export/lyx_to_tex.py $d/typo.lyx --program --output "$RUNNER_TEMP/typo.cpp" 2> "$RUNNER_TEMP/typo.err"; then
+            echo "expected the typo to be refused"; exit 1
+          fi
+          grep -q "no statement says 'f' and 'c' are of one kind" "$RUNNER_TEMP/typo.err"
+          # ... while renaming by position without kinds (the old behaviour)
+          # runs it silently and gives a wrong u.
+          python3 lyx-export/lyx_to_tex.py $d/typo.lyx --program --implicit-renames --output "$RUNNER_TEMP/typo.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/typo.cpp" -o "$RUNNER_TEMP/typo"
+          out=$(cd $d && "$RUNNER_TEMP/typo" "$RUNNER_TEMP/typoout")
+          grep -qx 'u = 53' <<<"$out"
+          # Without the kind statement, the Gram matrix's rename is refused too.
+          sed 's/\$f,g\\in\\mathrm{features}\$/$f$/' $d/rename_kinds.lyx > $d/nokind.lyx
+          ! grep -q 'mathrm{features}' $d/nokind.lyx
+          if python3 lyx-export/lyx_to_tex.py $d/nokind.lyx --program --output "$RUNNER_TEMP/nokind.cpp" 2> "$RUNNER_TEMP/nokind.err"; then
+            echo "expected the undeclared rename to be refused"; exit 1
+          fi
+          grep -q "no statement says 'f' and 'g' are of one kind" "$RUNNER_TEMP/nokind.err"
+          rm $d/typo.lyx $d/nokind.lyx
+          echo "OK: renames are checked against the declared kinds"
+
+      - name: Drive a document through the harness (structure, edit, check, run, verify)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # harness/sch.py gives each operation a JSON answer. A typo and a
+          # forgotten sum, made with "edit", come back as structured
+          # diagnostics at the formula's id; the document itself runs and
+          # passes its oracle, and the typo run with the old renames fails it.
+          d=lyx-export/fixtures/program
+          h="python3 harness/sch.py"
+          $h structure $d/rename_kinds.lyx | python3 -c "import json,sys; r=json.load(sys.stdin); k = r['kinds']; assert sorted(k) == ['f', 'g'] and len(set(k.values())) == 1 and 'features' in k['f'], k"
+          $h edit $d/rename_kinds.lyx --id f10 --body 'Y_{s,c}=\sum_{f}X_{s,c}W_{f,c}' --out "$RUNNER_TEMP/typo.lyx" > /dev/null
+          cp $d/rename_x.csv $d/rename_w.csv "$RUNNER_TEMP/"
+          $h check "$RUNNER_TEMP/typo.lyx" | python3 -c "import json,sys; d=json.load(sys.stdin)['diagnostics'][0]; assert (d['code'], d['id'], d['names']) == ('RENAME_KIND', 'f10', ['X', 'f', 'c']), d"
+          $h edit $d/rename_kinds.lyx --id f10 --body 'Y_{s,c}=X_{s,f}W_{f,c}' --out "$RUNNER_TEMP/nosum.lyx" > /dev/null
+          $h check "$RUNNER_TEMP/nosum.lyx" | python3 -c "import json,sys; d=json.load(sys.stdin)['diagnostics'][0]; assert (d['code'], d['rule'], d['id']) == ('lhs_rhs_index_mismatch', 'C3', 'f10'), d"
+          $h run $d/rename_kinds.lyx > "$RUNNER_TEMP/run.json"
+          $h verify "$RUNNER_TEMP/run.json" harness/oracles/rename_kinds.json | python3 -c "import json,sys; assert json.load(sys.stdin)['passed']"
+          $h run "$RUNNER_TEMP/typo.lyx" --implicit-renames > "$RUNNER_TEMP/typo.json"
+          $h verify "$RUNNER_TEMP/typo.json" harness/oracles/rename_kinds.json | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['checks'][0]['got'] == 53.0, r"
+          test -z "$(git status --porcelain -- $d)"
+          echo "OK: the harness reports, runs and verifies"
+
+      - name: Build the repair tasks and grade a broken and a repaired document
+        shell: bash
+        run: |
+          set -euo pipefail
+          # harness/tasks.py makes a task (a document with one wrong formula)
+          # without its oracle, grades a candidate with the oracle, and says
+          # which formulas differ from the base document. Every task in the
+          # set must build; three of them are probed (a refused rename, a
+          # forgotten index the compiler rejects, a sign only the oracle sees).
+          t="python3 harness/tasks.py"
+          for id in $($t list | python3 -c "import json,sys; print(' '.join(x['id'] for x in json.load(sys.stdin)['tasks']))"); do
+            $t make "$id" --out "$RUNNER_TEMP/tasks/$id" > /dev/null
+          done
+          w="$RUNNER_TEMP/tasks/softmax-sign"
+          test -f "$w/TASK.md" && test ! -e "$w/softmax_regression.json"
+          $t grade softmax-sign "$w/softmax_regression.lyx" | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['differs_from_base'] == ['f10'], r"
+          python3 harness/sch.py edit "$w/softmax_regression.lyx" --id f10 \
+            --body 'W_{f,c}\leftarrow W_{f,c}-\frac{\eta}{N}\sum_{n}X_{n,f}\left(p_{n,c}-Y_{n,c}\right)' --out "$w/fixed.lyx" > /dev/null
+          $t grade softmax-sign "$w/fixed.lyx" | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['passed'] and r['restores_base'], r"
+          $t probe --only rename-typo gram-free-index softmax-sign | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['translate', 'compile', 'oracle'], r['summary']"
+          # The declared indices in another order are refused at the formula
+          # (matched by name they would be A itself, read as notation a transpose).
+          python3 harness/sch.py check "$RUNNER_TEMP/tasks/rk4-transpose/runge_kutta_oscillator.lyx" \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); d=r['diagnostics'][0]; assert not r['ok'] and (d['code'], d['id']) == ('RENAME_ORDER', 'f13'), r"
+          test -z "$(git status --porcelain -- lyx-export/fixtures paper)"
+          echo "OK: the tasks build, grade and probe"
+
+      - name: Run an independent index in parts (\forall n)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Seven oscillators declared independent with \forall n. The steps
+          # run once per part of n, in threads, and the parts are joined. One
+          # part and three parts (7 = 2 + 2 + 3) must give the same files, and
+          # a paper that sums over n must be rejected.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/oscillators_independent.lyx \
+            --program --output "$RUNNER_TEMP/osc.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/osc.cpp" -o "$RUNNER_TEMP/osc"
+          cd lyx-export/fixtures/program
+          TENSOR_THREADS=1 "$RUNNER_TEMP/osc" "$RUNNER_TEMP/osc1"
+          mv trajectories.csv "$RUNNER_TEMP/traj1.csv"
+          out=$(TENSOR_THREADS=3 "$RUNNER_TEMP/osc" "$RUNNER_TEMP/osc3")
+          echo "$out"
+          grep -qx 'parts: 3 (independent n)' <<<"$out"
+          cmp trajectories.csv "$RUNNER_TEMP/traj1.csv"
+          for f in x c r; do cmp "$RUNNER_TEMP/osc1/$f.csv" "$RUNNER_TEMP/osc3/$f.csv"; done
+          test "$(cut -d, -f1 "$RUNNER_TEMP/osc3/c.csv")" = 0.540303
+          sed 's/c_{n}=\\sum_{l}e_{l}x_{n,l}/c=\\sum_{n}\\sum_{l}e_{l}x_{n,l}/' oscillators_independent.lyx \
+            > "$RUNNER_TEMP/mixed.lyx"
+          if python3 ../../lyx_to_tex.py "$RUNNER_TEMP/mixed.lyx" --program --output "$RUNNER_TEMP/mixed.cpp" \
+               2> "$RUNNER_TEMP/mixed.err"; then
+            echo "a sum over n was accepted"; exit 1
+          fi
+          grep -q 'so n is not independent' "$RUNNER_TEMP/mixed.err"
+          rm trajectories.csv
+          echo "OK: parts join to the serial result; mixing n is rejected"
+
+      - name: Run a free-boundary equilibrium (\max, Iverson brackets, \arccos)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A Grad-Shafranov equilibrium on a 12x12 Chebyshev grid: Green's
+          # functions from the arithmetic-geometric mean, the coil solve by
+          # Newton-Schulz, the magnetic axis by \max and the plasma region by
+          # Iverson brackets. Axis and separatrix flux must match numpy.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/equilibrium/equilibrium.lyx \
+            --program --output "$RUNNER_TEMP/eq.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/eq.cpp" -o "$RUNNER_TEMP/eq"
+          out=$(cd lyx-export/fixtures/program/equilibrium && "$RUNNER_TEMP/eq" "$RUNNER_TEMP/eqout")
+          echo "$out" | grep -E '^(lambda|nu|iterations)'
+          grep -qx 'lambda = 0.565255' <<<"$out"
+          grep -qx 'nu = 0.235734' <<<"$out"
+          echo "OK: the equilibrium matches numpy"
+
+      - name: Run the same equilibrium with operation rules (K, E, solve) and renamed axes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The same paper with \operatorname{K}, \operatorname{E} in place of the
+          # arithmetic-geometric-mean loop and \operatorname{solve} in place of the
+          # Newton-Schulz inverse, and with the axes renamed by writing a variable
+          # under other indices (R_{p}, M_{e,d}) in place of Kronecker deltas.
+          # Same equilibrium; lambda differs from the loop version in the 6th
+          # digit because the loop version writes pi as 3.141593. A variable
+          # written with the wrong number of indices must be rejected.
+          python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx \
+            --program --output "$RUNNER_TEMP/eqr.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/eqr.cpp" -o "$RUNNER_TEMP/eqr"
+          out=$(cd lyx-export/fixtures/program/equilibrium && "$RUNNER_TEMP/eqr" "$RUNNER_TEMP/eqrout")
+          echo "$out" | grep -E '^(lambda|nu)'
+          grep -qx 'lambda = 0.565254' <<<"$out"
+          grep -qx 'nu = 0.235734' <<<"$out"
+          sed 's/y_{d}=\\sum_{e}M_{e,d}\\Xi_{e}/y_{d}=\\sum_{e}M_{d}\\Xi_{e}/' \
+            lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx > "$RUNNER_TEMP/rank.lyx"
+          grep -q 'M_{d}' "$RUNNER_TEMP/rank.lyx"
+          if python3 lyx-export/lyx_to_tex.py "$RUNNER_TEMP/rank.lyx" --program --output "$RUNNER_TEMP/rank.cpp" \
+               2> "$RUNNER_TEMP/rank.err"; then
+            echo "a use with too few indices was accepted"; exit 1
+          fi
+          grep -q "'M' has 2 indices (e,c) but is written with 1" "$RUNNER_TEMP/rank.err"
+          echo "OK: the rules give the same equilibrium"

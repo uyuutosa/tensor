@@ -24,6 +24,7 @@
 #pragma once
 
 #include <array>
+#include <type_traits>
 #include <cstddef>
 #include <stdexcept>
 #include <utility>
@@ -64,6 +65,18 @@ public:
         inner_ = Tensor<T, sizeof...(Labels)>(std::move(shape), std::move(values));
     }
 
+    // A TypedTensor with different axis labels never converts implicitly.
+    // This constructor exists only to make the diagnostic name both label
+    // packs (e.g. when an equation's inferred result type is assigned to a
+    // variable declared with other labels).
+    template <FixedString... Other>
+        requires(!std::is_same_v<TypedTensor<T, Other...>, TypedTensor>)
+    TypedTensor(TypedTensor<T, Other...> const&) {
+        static_assert(sizeof(TypedTensor<T, Other...>*) == 0,
+                      "TypedTensor: axis labels differ; a TypedTensor cannot be converted to "
+                      "one with other labels (see 'Other' vs 'Labels')");
+    }
+
     // ─── Inspection ──────────────────────────────────────────────────────
     [[nodiscard]] Tensor<T, sizeof...(Labels)> const& inner() const noexcept {
         return inner_;
@@ -75,6 +88,56 @@ public:
     // ─── Convert to runtime DynamicTensor (gives up the type-level labels) ─
     [[nodiscard]] DynamicTensor<T> to_dynamic() const {
         return DynamicTensor<T>(inner_);
+    }
+
+    // ─── Promote a runtime DynamicTensor into the typed path ──────────────
+    // Checked, explicit promotion: the runtime axis labels must be exactly
+    // the label SET {Labels...} (rank included). Data is permuted by name
+    // into the static label order. Throws std::invalid_argument otherwise.
+    [[nodiscard]] static TypedTensor from_dynamic(DynamicTensor<T> const& d) {
+        constexpr std::size_t R = sizeof...(Labels);
+        constexpr std::array<std::string_view, R> want{Labels.view()...};
+        auto const& shape = d.shape();
+        auto describe = [&] {
+            std::string have;
+            for (std::size_t i = 0; i < shape.rank(); ++i) {
+                if (i) have += ',';  // appended piecewise: GCC 12 -Wrestrict false positive on "x" + string&&
+                have += shape[i].label;
+            }
+            std::string exp;
+            for (std::size_t i = 0; i < R; ++i) {
+                if (i) exp += ',';
+                exp += want[i];
+            }
+            return "TypedTensor::from_dynamic: runtime labels {" + have +
+                   "} do not match the static labels {" + exp + "}";
+        };
+        if (shape.rank() != R) throw std::invalid_argument(describe());
+        std::array<std::size_t, R> src_axis{};   // static axis i <- runtime axis src_axis[i]
+        std::array<std::size_t, R> extents{};
+        for (std::size_t i = 0; i < R; ++i) {
+            std::size_t j = shape.index_of(want[i]);
+            if (j == shape.rank()) throw std::invalid_argument(describe());
+            src_axis[i] = j;
+            extents[i] = shape[j].extent;
+        }
+        // Runtime strides of d (row-major).
+        std::vector<std::size_t> rs(R, 1);
+        for (std::size_t k = R; k-- > 1;) rs[k - 1] = rs[k] * shape[k].extent;
+        std::size_t total = 1;
+        for (auto e : extents) total *= e;
+        std::vector<T> values(total);
+        std::array<std::size_t, R> idx{};
+        for (std::size_t flat = 0; flat < total; ++flat) {
+            std::size_t src = 0;
+            for (std::size_t i = 0; i < R; ++i) src += idx[i] * rs[src_axis[i]];
+            values[flat] = d[src];
+            for (std::size_t k = R; k-- > 0;) {
+                if (++idx[k] < extents[k]) break;
+                idx[k] = 0;
+            }
+        }
+        return TypedTensor(extents, std::move(values));
     }
 
     // ─── Type-level label introspection ──────────────────────────────────

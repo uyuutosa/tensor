@@ -30,6 +30,156 @@ auto formula_2 = R"(\sum_i {a_i b_i})"_tex;
 
 The generated symbols are `tensor::tex::Expression` instances; feed them to `tensor::tex::Evaluator` with named bindings (see [`tutorials/05_autograd-from-scratch.ipynb`](../tutorials/05_autograd-from-scratch.ipynb) for the bind-then-evaluate pattern).
 
+## Compile-time checked export (`--checked`)
+
+```bash
+python lyx-export/lyx_to_tex.py notes.lyx --checked --output notes.cpp
+g++ -std=c++20 -fsyntax-only -Iinclude notes.cpp
+```
+
+Every formula that is an equation becomes a `constexpr` literal of
+`tensor::tex::ct` (`include/tensor/tex/static.hpp`), which the compiler parses
+and index-checks. Each literal is preceded by `#line <n> "notes.lyx"`, so a
+diagnostic points at the formula's line in the LyX file:
+
+```
+notes.lyx:92:28:   in 'constexpr' expansion of 'operator""_tex<"s = \sum_i {a_i b_j}">()'
+... error::lhs_rhs_index_mismatch<"-", "j"> ... free indices of the right-hand side differ from the left-hand side
+```
+
+Formulas without `=` are listed as comments. The default (unchecked) output is
+unchanged.
+
+## Run a document (`--program`)
+
+A document can also be run. Write the conditions the way a paper writes an
+algorithm, in math insets next to the equations:
+
+| In the document | Meaning |
+| --- | --- |
+| `X_{n,f} \leftarrow \text{iris\_X.csv}` | read `X` from a CSV file next to the document; the subscript names its axes |
+| `W_{f,c} \leftarrow 0`, `\eta \leftarrow 0.1` | an initial value; each axis takes its extent from the data with the same label |
+| `t = 1, \ldots, 500` | iterate the statements that follow, up to the last update, 500 times |
+| `z_{n,c} = \sum_{f} X_{n,f} W_{f,c} + b_{c}` | a definition, checked by the compiler |
+| `W_{f,c} \leftarrow W_{f,c} - \eta G_{f,c}` | an update; its right-hand side is checked the same way |
+| `x_{n,l} \rightarrow \text{orbit.csv}` | record: append the tensor to the file each time this runs |
+| `R_{p}` after `R_{r} \leftarrow \ldots` | the same values along an axis named `p` (axes renamed by position; `p` and `r` must be declared of one kind) |
+| `p,r \in \mathrm{radial}` | the indices `p` and `r` are of one kind: a rename between them is allowed |
+| `\delta_{p,k}` (when the document does not define `\delta`) | the Kronecker delta: 1 where the indices are equal, 0 elsewhere; no identity matrix is read |
+| `\forall n` | `n` is independent: no step combines different `n` (checked); the steps run once per part of `n`, in threads, and the parts are joined |
+
+Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` and `\sum_{i}`:
+
+| In an equation | Meaning |
+| --- | --- |
+| `\max_{r,z} f_{r,z}`, `\min_{i} f_{i,j}` | reduce over the subscript indices, checked like `\sum` |
+| `[x_{i} > 0]`, `\left[a_{i} \le b_{i}\right]` | Iverson bracket: 1 where the comparison holds, else 0 (`<`, `>`, `\le`, `\ge`, `\leq`, `\geq`, `\lt`, `\gt`) |
+| `\arccos{x_{i}}` | inverse cosine |
+| `\operatorname{f}\left(x_{i}, \ldots\right)` | an operation rule: `abs`, `sign`, `floor`, `ceil`, `erf`, `pow`, `atan2`, `hypot`, `max`, `min` (elementwise), `K`, `E` (complete elliptic integrals of parameter m) |
+| `\operatorname{solve}\left(A_{c,d}, b_{c}\right)` | `x_{d}` with `\sum_{d} A_{c,d} x_{d} = b_{c}`; the index A and b share is the row, so the orientation is fixed by the indices and checked |
+| `v^{a} = A^{a}{}_{b} x^{b}` | an upper and a lower index of one name in a product are summed (Einstein); see below |
+| `t = A^{i}{}_{i}` | the same pair within one variable is a trace |
+
+A rule is a name, an index signature (how the result's indices follow from the
+arguments', checked by the compiler) and an implementation; the table is `kRules`
+in `include/tensor/tex/static.hpp`. Built with `-fopenmp`, large contractions and
+elementwise operations (above 2^20 iterations) run on threads. Many small
+operations gain nothing from that; independent work does. Declare it with
+`\forall n` (for separate field lines, say): the generator rejects any step whose
+result has no `n` but whose operands do (a sum over `n`, or a scalar taken from a
+row), then runs the steps once per part of `n` in its own thread
+(`TENSOR_THREADS`, default the hardware threads) and joins the records and
+results in order. Each part does the same arithmetic as one run over all rows,
+so the output is the same bit for bit; a field-line paper of 160 lines and 960
+steps ran in 10 s on 20 threads instead of 103 s.
+
+A variable written under other indices than it was declared with is the same
+values along renamed axes, matched by position: after `R_{r} \leftarrow
+\text{grid\_r.csv}`, `R_{p}` is the grid along `p`, and after `M_{e,c} = \ldots`,
+`M_{e,d}` is `M` with its second axis called `d` (so `\sum_{e} M_{e,c} M_{e,d}` is
+its Gram matrix). The new labels take the extents of the old ones; a use with a
+different number of indices is an error at its line. No Kronecker delta is
+needed for a rename.
+
+Writing the indices of the declaration in another order (`M_{c,e}` after
+`M_{e,c}`) is an error at its line. Matched by name, it would be `M` itself; read
+as ordinary notation, it is the transpose, and nothing would say that the two
+readings differ. A transpose is written by giving the result its own indices:
+`B_{c,e} = M_{e,c}`. `--implicit-renames` keeps the old reading (matched by
+name).
+
+A rename maps an index to another of the same kind, and the document says which
+indices are of one kind: `p,r \in \mathrm{radial}` (any formula of the form
+`i,j,k \in <kind>`; the kind is a name, not a range). Without it, renaming `R_{r}`
+to `R_{p}` is an error at its line. The check exists because a rename by
+position cannot tell a renamed axis from a typo: with `X_{s,f}` declared, writing
+`X_{s,c}` for `X_{s,f}` would silently become a copy of `X` along the class axis
+`c`, and pass whenever features and classes have the same number of entries
+(`fixtures/program/rename_kinds.lyx`; CI checks that the typo is refused and that
+the old behaviour runs it and gives a wrong value). `--implicit-renames` restores
+the old behaviour for documents written before the check.
+
+A rename cannot set two axes of one tensor equal, so a trace over two lower
+indices needs a Kronecker delta (with heights, `A^{i}{}_{i}` is a trace itself): `\mathrm{Tr}_{n} = \sum_{p,k} \delta_{p,k} R_{n,k,p}`. When the
+document does not define `\delta` itself, `\delta_{p,k}` is built in: the program
+makes the identity matrix on `p` and `k` before the first statement that uses
+it (`tex::program::eye`). The two labels share one extent; if only one of them
+has an extent yet, the other gets it, and if neither has, the run stops at the
+line. A document that loads `\delta` from a file keeps its own.
+
+An index has a height. `x_{i}` is a lower index and `x^{i}` an upper one; the
+height is part of the axis label (`"^i"` in the generated types and in the
+recorded files), and an index has one extent at both heights. In a product, an
+upper and a lower index of the same name are summed without `\sum`:
+`K_{s}{}^{l} \leftarrow A^{l}{}_{j} Y^{j}`, `c = e_{l} x^{l}`, and within one
+variable the pair is a trace, `A^{i}{}_{i}`. `\sum` stays for sums without a
+partner (`\sum_{m} b_{m} K_{m}{}^{l}`, the denominator of a softmax), and an index
+repeated at the same height is still elementwise, so a document without
+superscripts means what it meant before. The compiler rejects an upper index
+added to, divided by or compared with a lower one, and an index that occurs
+more than twice in one product. A rename keeps each index's height (`Y^{j}` for
+`Y^{l}`); raising or lowering an index needs the metric, written out
+(`\delta_{l,j} x^{l} x^{j}` for a Euclidean norm). A superscript is never a
+power: write `\operatorname{pow}\left(x, 2\right)`.
+`fixtures/program/rk4_einstein.lyx` is the Runge–Kutta oscillator written this
+way; it gives the same numbers as the lower-index document.
+
+An iteration's body can also be marked by indentation, the way an algorithm is
+written: put the iteration in a list item (`Enumerate`) and its statements in
+deeper paragraphs; iterations nest. Inside `s = 1, \ldots, 12`, the index `s`
+is a fixed number, not an axis: `a_{s,m}` is row `s` of `a`, and
+`K_{n,s,l} \leftarrow \ldots` writes slice `s` of `K` (matched to `K`'s axes by
+position). This is how an explicit Runge–Kutta method is written in a paper,
+and it runs as written. A CSV file of rank 3 or more starts with a
+`# shape: a,b,c` line followed by the values in row-major order.
+
+```bash
+python lyx-export/lyx_to_tex.py paper.lyx --program --output paper.cpp
+g++ -std=c++20 -O2 -Iinclude paper.cpp -o paper
+(cd <directory of paper.lyx> && /path/to/paper results)
+```
+
+The program prints every scalar it computes (`L = 0.0723713`) and writes the
+other tensors to `results/<name>.csv`. An index error in any equation stops the
+compile at the formula's line in the LyX file, as with `--checked`; a missing
+file or an axis whose extent disagrees between two data files stops the run
+with the line of the condition. Other formulas are prose and are ignored.
+
+[`fixtures/program/softmax_regression.lyx`](./fixtures/program/softmax_regression.lyx)
+is a complete example (softmax regression by gradient descent on six points), and
+[`fixtures/program/runge_kutta_oscillator.lyx`](./fixtures/program/runge_kutta_oscillator.lyx)
+an indented one (classical Runge–Kutta with a stage loop and a recorded
+trajectory), and [`fixtures/program/equilibrium/equilibrium.lyx`](./fixtures/program/equilibrium/equilibrium.lyx)
+a free-boundary Grad–Shafranov equilibrium (Green's functions by the
+arithmetic–geometric mean, the coil currents by a Newton–Schulz inverse, the
+plasma region by Iverson brackets); CI runs all three and compares the results
+with numpy.
+[`fixtures/program/oscillators_independent.lyx`](./fixtures/program/oscillators_independent.lyx)
+runs seven oscillators declared independent; CI checks that one part and three
+parts give the same files.
+The runtime support (`load_csv`, `fill`, `slice`, `assign_slice`, `Recorder`, `report`, `relabel`, `eye`, `Split`) is
+[`include/tensor/tex/program.hpp`](../include/tensor/tex/program.hpp).
+
 ## Use it as a LyX plugin (recommended)
 
 The CLI works standalone, but the natural integration is to register `lyx_to_tex.py` as a LyX **export converter** so the user gets a **File → Export → Tensor C++** menu entry. See [`LYX_PLUGIN.md`](./LYX_PLUGIN.md) for the full instructions. One-shot helper:

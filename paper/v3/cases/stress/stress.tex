@@ -1,0 +1,77 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[a4paper,margin=22mm]{geometry}
+\date{}
+\begin{document}
+\title{Force balance of a tokamak equilibrium as the divergence of the stress tensor}
+\maketitle
+\begin{abstract}
+The flux of the free-boundary equilibrium is checked with a different equation from the one that produced it: the covariant divergence of the pressure and Maxwell stress tensor, with Christoffel symbols made from the metric. The document is compiled, the indices are checked, and the figure is drawn from its results.
+\end{abstract}
+\section{Conditions}
+Indices renamed into each other are of one kind: $e,i,j,k,l,p,q\in\mathrm{space}$.
+
+The pressure is multiplied by $\alpha\leftarrow1.0$; only the value one is in balance. The plasma current is $\mathrm{Ip}\leftarrow0.0833333$, the flux on the magnetic axis $\lambda\leftarrow0.856932$ and on the separatrix $\nu\leftarrow0.401077$, the vacuum toroidal field $\mathrm{Fo}\leftarrow24$ and the constant $\mu\leftarrow12.566370614359172$.
+\section{Data}
+The flux $\psi_{r,z}\leftarrow\text{psi.csv}$ of the equilibrium paper is on the grid $\mathrm{Rg}_{r}\leftarrow\text{grid\_r.csv}$, $\mathrm{Zg}_{z}\leftarrow\text{grid\_z.csv}$ with the weights $\mathrm{wr}_{r}\leftarrow\text{weight\_r.csv}$, $\mathrm{wz}_{z}\leftarrow\text{weight\_z.csv}$, the modes $m_{a}\leftarrow\text{modes.csv}$, $n_{b}\leftarrow\text{modes.csv}$ and $\eta_{a}\leftarrow\text{halves.csv}$, $\zeta_{b}\leftarrow\text{halves.csv}$. The points $y_{s,k}\leftarrow\text{points.csv}$ are in cylindrical coordinates, shifted by $\mathrm{Sh}_{o,k}\leftarrow\text{shift.csv}$ with weights $\mathrm{Wo}_{o,e}\leftarrow\text{shift\_weight.csv}$, centre $\mathrm{Co}_{o}\leftarrow\text{shift\_centre.csv}$ and step $h\leftarrow0.01$. $\mathrm{er}_{k}\leftarrow\text{er.csv}$, $\mathrm{ez}_{k}\leftarrow\text{ez.csv}$, $\mathrm{pi}_{i}\leftarrow\text{ep.csv}$ pick components; $\mathrm{fl}_{p,q}\leftarrow\text{flat.csv}$ and $\mathrm{ph}_{p,q}\leftarrow\text{phi.csv}$ are parts of the metric. A variable written under other indices, as $\mathrm{fl}_{i,j}$, is the same values along other axes, and $\delta$ is the Kronecker delta.
+\section{Profiles}
+\[\mathrm{sg}_{r,z}=\left[\psi_{r,z}>\nu\right]\left[\mathrm{Zg}_{z}>-0.8\right]\left[\mathrm{Zg}_{z}<1\right]\left[\mathrm{Rg}_{r}>1.8\right]\left[\mathrm{Rg}_{r}<4.2\right]\frac{\psi_{r,z}-\nu}{\lambda-\nu}\]
+\[c=\frac{\mathrm{Ip}}{\sum_{r,z}\mathrm{wr}_{r}\mathrm{wz}_{z}\left(\frac{0.3\mathrm{Rg}_{r}}{3}+\frac{0.7\cdot3}{\mathrm{Rg}_{r}}\right)\mathrm{sg}_{r,z}\sqrt{\mathrm{sg}_{r,z}}}\]
+The pressure and the toroidal field follow from the current profile $c(0.3R/3+0.7\cdot3/R)s^{3/2}$ by one integration.
+\section{Flux and field at the points}
+\[\theta_{r}=\arccos\frac{\mathrm{Rg}_{r}-3}{1.55}\]
+\[\vartheta_{z}=\arccos\frac{\mathrm{Zg}_{z}}{1.6}\]
+\[\mathrm{Ch}_{a,r}=0.05\eta_{a}\cos\left(m_{a}\theta_{r}\right)\]
+\[\mathrm{Lz}_{b,z}=0.05\zeta_{b}\cos\left(n_{b}\vartheta_{z}\right)\]
+\[\mathrm{co}_{a,b}=\sum_{r,z}\mathrm{Ch}_{a,r}\mathrm{Lz}_{b,z}\psi_{r,z}\]
+\[X_{s,o,k}=y_{s,k}+h\mathrm{Sh}_{o,k}\]
+\[R_{s,o}=\sum_{k}\mathrm{er}_{k}X_{s,o,k}\]
+\[Z_{s,o}=\sum_{k}\mathrm{ez}_{k}X_{s,o,k}\]
+\[\mathrm{tr}_{s,o}=\arccos\frac{R_{s,o}-3}{1.55}\]
+\[\mathrm{tz}_{s,o}=\arccos\frac{Z_{s,o}}{1.6}\]
+\[\mathrm{Ca}_{s,o,a}=\cos\left(m_{a}\mathrm{tr}_{s,o}\right)\]
+\[\mathrm{Cb}_{s,o,b}=\cos\left(n_{b}\mathrm{tz}_{s,o}\right)\]
+\[\mathrm{Da}_{s,o,a}=\frac{m_{a}\sin\left(m_{a}\mathrm{tr}_{s,o}\right)}{1.55\sin\mathrm{tr}_{s,o}}\]
+\[\mathrm{Db}_{s,o,b}=\frac{n_{b}\sin\left(n_{b}\mathrm{tz}_{s,o}\right)}{1.6\sin\mathrm{tz}_{s,o}}\]
+\[\mathrm{ps}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Ca}_{s,o,a}\mathrm{Cb}_{s,o,b}\]
+\[\mathrm{pr}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Da}_{s,o,a}\mathrm{Cb}_{s,o,b}\]
+\[\mathrm{pz}_{s,o}=\sum_{a,b}\mathrm{co}_{a,b}\mathrm{Ca}_{s,o,a}\mathrm{Db}_{s,o,b}\]
+\[\mathrm{so}_{s,o}=\frac{\mathrm{ps}_{s,o}-\nu}{\lambda-\nu}\]
+\[\mathrm{sp}_{s,o}=\mathrm{so}_{s,o}\mathrm{so}_{s,o}\sqrt{\mathrm{so}_{s,o}}\]
+\[P_{s,o}=\frac{0.1\alpha c\left(\lambda-\nu\right)\mathrm{sp}_{s,o}}{2.5}\]
+\[\mathrm{Fs}_{s,o}=\mathrm{Fo}\mathrm{Fo}+\frac{4.2\mu c\left(\lambda-\nu\right)\mathrm{sp}_{s,o}}{2.5}\]
+\[F_{s,o}=\sqrt{\mathrm{Fs}_{s,o}}\]
+\[B_{s,o,i}=\frac{\mathrm{pr}_{s,o}\mathrm{ez}_{i}-\mathrm{pz}_{s,o}\mathrm{er}_{i}}{R_{s,o}}+\frac{F_{s,o}\mathrm{pi}_{i}}{R_{s,o}R_{s,o}}\]
+\[\mathrm{Bs}_{s,o}=\frac{\mathrm{pr}_{s,o}\mathrm{pr}_{s,o}+\mathrm{pz}_{s,o}\mathrm{pz}_{s,o}+\mathrm{Fs}_{s,o}}{R_{s,o}R_{s,o}}\]
+\section{Stress tensor and Christoffel symbols}
+\[\mathrm{gi}_{s,o,i,j}=\mathrm{fl}_{i,j}+\frac{\mathrm{ph}_{i,j}}{R_{s,o}R_{s,o}}\]
+\[T_{s,o,i,j}=\left(P_{s,o}+\frac{\mathrm{Bs}_{s,o}}{2\mu}\right)\mathrm{gi}_{s,o,i,j}-\frac{B_{s,o,i}B_{s,o,j}}{\mu}\]
+\[G_{s,o,p,q}=\mathrm{fl}_{p,q}+R_{s,o}R_{s,o}\mathrm{ph}_{p,q}\]
+\[D_{s,e,p,q}=\frac{1}{h}\sum_{o}\mathrm{Wo}_{o,e}G_{s,o,p,q}\]
+\[\mathrm{Om}_{s,l,i,j}=\frac{1}{2}\left(D_{s,i,j,l}+D_{s,j,i,l}-D_{s,l,i,j}\right)\]
+\[\mathrm{Rc}_{s}=\sum_{o}\mathrm{Co}_{o}R_{s,o}\]
+\[\mathrm{gk}_{s,k,l}=\mathrm{fl}_{k,l}+\frac{\mathrm{ph}_{k,l}}{\mathrm{Rc}_{s}\mathrm{Rc}_{s}}\]
+\[\Gamma_{s,k,i,j}=\sum_{l}\mathrm{gk}_{s,k,l}\mathrm{Om}_{s,l,i,j}\]
+\section{Divergence}
+\[\mathrm{Tc}_{s,i,j}=\sum_{o}\mathrm{Co}_{o}T_{s,o,i,j}\]
+\[\mathrm{Td}_{s,e,i,j}=\frac{1}{h}\sum_{o}\mathrm{Wo}_{o,e}T_{s,o,i,j}\]
+The three terms of the covariant divergence, the component being $k$:
+\[\mathrm{Va}_{s,k}=\sum_{e,j}\delta_{e,j}\mathrm{Td}_{s,e,k,j}\]
+\[\mathrm{Vb}_{s,k}=\sum_{i,j}\Gamma_{s,k,i,j}\mathrm{Tc}_{s,i,j}\]
+\[\mathrm{Gt}_{s,j}=\sum_{k,i}\delta_{k,i}\Gamma_{s,k,i,j}\]
+\[\mathrm{Vc}_{s,k}=\sum_{j}\mathrm{Gt}_{s,j}\mathrm{Tc}_{s,k,j}\]
+\[V_{s,k}=\mathrm{Va}_{s,k}+\mathrm{Vb}_{s,k}+\mathrm{Vc}_{s,k}\]
+The size of the remaining force against the force of the plasma current in the poloidal field:
+\[\mathrm{Left}_{s}=\sqrt{\sum_{k}V_{s,k}V_{s,k}}\]
+\[\mathrm{sc}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{so}_{s,o}\]
+\[\mathrm{rr}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{pr}_{s,o}\]
+\[\mathrm{rz}_{s}=\sum_{o}\mathrm{Co}_{o}\mathrm{pz}_{s,o}\]
+\[\mathrm{Force}_{s}=c\left(\frac{0.3\mathrm{Rc}_{s}}{3}+\frac{2.1}{\mathrm{Rc}_{s}}\right)\mathrm{sc}_{s}\sqrt{\mathrm{sc}_{s}}\frac{\sqrt{\mathrm{rr}_{s}\mathrm{rr}_{s}+\mathrm{rz}_{s}\mathrm{rz}_{s}}}{\mathrm{Rc}_{s}}\]
+\section{Result}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{stress.png}
+\caption{The force that remains, relative to the largest force of the plasma current: at the right pressure, at 1.5 times the pressure, and on four grids of the equilibrium.}
+\end{figure}
+\end{document}

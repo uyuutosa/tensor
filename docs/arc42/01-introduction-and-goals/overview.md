@@ -23,6 +23,7 @@ last-reviewed: 2026-05-12
 | 0.2.1   | 2026-05-11 | ADR-0015 supersedes ADR-0013: the three disciplines stay, but the *claim* moves from declarative ("is the canonical reference") to aspirational ("aspires to canonical-reference quality"). Per the maintainer's critique that self-declared canonical-reference status carries the same shape as self-declared SOTA — embarrassment risk if the community never adopts the work. TL;DR / §1 / §6 wording updated accordingly. |
 | 0.2.2   | 2026-05-12 | ADR-0016 refines ADR-0014 §Decision Outcome point 2 (drop gpu.cpp wrapper, talk to Dawn directly via `webgpu_cpp.h`) after the local RTX 3090 Stage 2 smoke surfaced gpu.cpp@0.2.0's 14-month lag behind Dawn's async-callback API. Phase 3 P3.M3.2 + P3.M4.2 + P3.M5 dispatch wiring shipped on RTX 3090: 12 of 15 `KernelBackend` methods (4 binary + 4 unary + 1 contract + 3 broadcast) now execute real Dawn compute on `float`, cross-validated against reference within `1e-5` / `1e-3`. §1 "WebGPU in flight" wording replaced with the Phase 3 functionally-complete state; §6 success criteria refreshed against PR #1–#74 state; §7 cross-references list extended to ADR-0016 and enumerates the seven detailed-design instances. |
 | 0.2.3   | 2026-05-12 | Strategic investigation cycle (PRs #78–#87) — landscape re-check + adversarial self-review under ADR-0015 §Compliance. **Strategy unchanged**: the four-prong wedge (named-axis + differentiable + header-only C++20 + canonical-reference framing) is uncontested in the 8-month window 2025-10 → 2026-05. ADR-0017 refines ADR-0015 §Compliance bullet 3 by splitting the 30-min reproducibility envelope into (a) build+test+bench and (b) separate notebook-audit step (after the audit caught that notebook execution alone is 20–50 min). Tutorial corpus grows from 5 to 6 notebooks — new `01_formula-is-the-program.ipynb` surfaces the headline `_tex` UDL feature that was buried in `00_intro` §5. Glossary gains six new entries (`FixedString` / `LabelTag` / `BroadcastPlan` / `ContractPlan` / `AxisLike` / `ShapeLike`) closing the largest gap in the ubiquitous-language discipline; `KernelBackend` + `Dawn` entries refreshed for post-#60 reality; new Mojo MAX `NamedMapping` vocabulary disambiguation entry. §7 cross-references list extended to ADR-0017. |
+| 0.3.0   | 2026-05-13 | **Phase 6 (Python SDK via nanobind) shipped end-to-end** across 17 PRs (`#95`–`#117`) in two days. [ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md) anchors the entry decisions (nanobind + in-tree `python/` + scikit-build-core + `tensor-named-axis` PyPI name + minimum-viable surface). [ADR-0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md) decides Phase 6.5's `set_backend()` packaging trade-off — **PEP-508 extras** over a fat wheel (~5 MB educational default install; Dawn opt-in via `[webgpu]`). The system identity in §1 expands: `tensor` is now a **C++ Domain + Python SDK (DrivingAdapter)** rather than C++ only. G-1 + G-3 still hold for the C++ surface; a new G-8 captures the Python SDK as a first-class entry to the same Domain. Success criteria extend with Phase 6 + 6.5 milestones. §7 cross-references list extended to ADR-0018, ADR-0019, the [Phase 6 retrospective](../../reports/2026-05-13_phase-6-python-sdk-retrospective.md), and the eighth detailed-design instance ([`python-sdk-binding-surface.md`](../../detailed-design/python-sdk-binding-surface.md)). |
 
 ---
 
@@ -50,8 +51,21 @@ The 2016 codebase has been retired to `archive/legacy-2016/`. The rewrite target
 | Researchers in tensor-DSL design                           | Want a real working artifact to reference for named-axis API ergonomics in C++, the `_tex` ↔ AST ↔ DynamicTensor round-trip, and the LyX integration story. |
 | Production users (`as-is`)                                 | Adopt the library for niche workloads (named-axis algebra, `_tex`-driven kernels) on top of a fast `KernelBackend` adapter (reference + Eigen + WebGPU all shipped as of 2026-05-12; WebGPU dispatches real Dawn compute on 12 of 15 methods for `float`). **No ABI / coverage / support commitments** — see [ADR-0010](../09-decisions/0010-refine-positioning-to-educational-first-production-capable.md). |
 | The maintainer (uyuutosa)                                  | Wants to revive a long-dormant idea and produce a public artifact future implementations can cite. |
+| Python ML practitioners (Phase 6+)                         | Want a `named-axis` substrate for production Python ML that fills the wedge identified in the [2026-05-12 landscape recheck §A.5](../../reports/2026-05-12_landscape-recheck-and-adversarial-review.md). `pip install tensor-named-axis` makes adoption a one-command experiment; the C++ Domain underneath gives speed without surrender to PyTorch-shaped ergonomics. Per G-9 ([ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md)). |
+| Computer-vision learners (Phase 6 demo audience)           | Want a paper-style walkthrough of bifocal / trifocal / quadrifocal tensors + bundle adjustment that runs end-to-end via autograd. The MVG notebooks (`03_*`, `04_*`) and the upcoming HuggingFace Space (`huggingface/space/`) target this group. |
 
-## 3. Goals (G-1 … G-7)
+### 2.1 Persona handles
+
+The stakeholders above resolve into 4 concrete personas the project tracks at PR-review time. Each persona has a one-page sketch under [`../../user-manual/`](../../user-manual/) (Phase 4 follow-up — sketches deferred to a future doc cycle):
+
+- **"Hiroshi"** — graduate-student textbook author working through Hartley & Zisserman. Cares about the MVG notebooks rendering on the live site with all math + 3D figures; cites the project as a worked example of named-axis MVG. Drives the requirement that `python/notebooks/03_*` + `04_*` ship plotly-rendered on Pages.
+- **"Mei"** — self-taught C++ learner who wants to build her own autograd. Cares that `tutorials/05_autograd-from-scratch.ipynb` reads like a paper and the C++ source under `include/tensor/autograd/` is small enough to read in one sitting. Drives the depth-over-breadth heuristic in `CONTRIBUTING.md`.
+- **"Renee"** — production data scientist evaluating named-axis libraries for an internal tool. Cares about wheel size, install reliability across CPython matrices, and the parity guarantee between Python and C++. Drives the QP-4 + QO-4 quality scenarios.
+- **"Future-me"** — the maintainer in 2027 having forgotten 2026 context. Cares that ADRs / retrospectives / glossary stay current. Drives the half-yearly bibliography audit + the "every recurring pain → design-guide entry" rule.
+
+These handles appear in PR review templates and in design-guide bullets; the maintainer asks "would Hiroshi/Mei/Renee/Future-me find this change accessible?" rather than indirecting through abstract persona descriptions.
+
+## 3. Goals (G-1 … G-9)
 
 Each goal is phrased so success is observable.
 
@@ -63,6 +77,7 @@ Each goal is phrased so success is observable.
 - **G-6 — Living book, not abandoned tutorial.** A Jupyter Book site is published from the `tutorials/` directory at every release; CI executes every notebook end-to-end. (See [ADR-0008](../09-decisions/0008-distribute-as-header-only-with-jupyter-tutorials.md).)
 - **G-7 — Honest scope disclaimers.** README, repo description, and Jupyter Book front-page state plainly that `tensor` is educational-first; production users are pointed at Eigen / xtensor / libtorch / Kokkos / `std::linalg`. No benchmark-shopping.
 - **G-8 — Citability discipline ([ADR-0015](../09-decisions/0015-aspire-to-canonical-reference-quality-not-self-anoint.md), superseding [ADR-0013](../09-decisions/0013-reframe-as-canonical-reference-for-named-tensor-computation.md)).** Three sub-disciplines (forcing functions, not claims about external recognition): (i) **bibliography** — every notable design decision is traceable to a paper, an ADR, or both; the ADR sequence is the bibliography. (ii) **ubiquitous language** — public names map to names in the math literature ([ADR-0009](../09-decisions/0009-adopt-ddd-ubiquitous-language-and-hexagonal-lite.md)). (iii) **reproducibility** — clean clone → build + bench + notebook execution in under 30 minutes on a typical laptop, with results matching the documentation. A `CITATION.cff` at the repo root makes the work citable by name. *Whether the work earns canonical-reference status from external adoption is a separate question; G-8 makes the work ready, not the announcement.*
+- **G-9 — Python is a first-class entry to the same Domain ([ADR-0018](../09-decisions/0018-phase-6-python-sdk-entry-via-nanobind.md)).** The Python SDK (`tensor-named-axis` on PyPI) is a DrivingAdapter ([ADR-0009](../09-decisions/0009-adopt-ddd-ubiquitous-language-and-hexagonal-lite.md)) — not a re-implementation in Python. Every Python entry point calls into the same C++ Domain (`tensor::core` + `tensor::autograd` + `tensor::tex`) the C++ tutorials exercise; nanobind wraps the boundary. Surfaces parity: `DynamicTensor` + arithmetic broadcast + `contract` + NumPy interop + `autograd.DynamicVariable` (+ `sin`/`cos`/`sqrt`/`__truediv__`/`reduce_along_label`) + `tex.parse` + `tex.Evaluator`. The wedge that motivates this Goal is captured in the [2026-05-12 landscape recheck report §A.5](../../reports/2026-05-12_landscape-recheck-and-adversarial-review.md): *no first-class named-axis tensor exists in production Python ML* — Phase 6 opens that gap.
 
 ## 4. Quality goals
 
@@ -86,6 +101,21 @@ Captured here so future reviewers do not litigate them as gaps.
 - **Sparse tensors as a first-class citizen.** Possible later; not in the first release.
 - **CUDA-direct GPU.** Disqualified in [ADR-0006](../09-decisions/0006-adopt-webgpu-as-gpu-backend.md) on educational-cost-of-entry grounds.
 - **Forward-mode and source-to-source autograd.** Reachable as future complementary backends ([ADR-0007](../09-decisions/0007-adopt-autograd-as-first-class-subsystem.md)).
+
+### 5.1 Out of scope as of Phase 6.5 ([ADR-0019](../09-decisions/0019-phase-6-5-runtime-backend-selection-via-extras.md))
+
+- **JAX-style transformation API** (`vmap` / `pmap` / `jit`). The Python SDK exposes the same surface the C++ tutorials exercise; functorial transformations would require a separate IR pass that doesn't fit the "single C++ Domain as SoT" principle (ADR-0018 §F).
+- **Zero-copy NumPy buffer protocol.** `from_numpy` / `.numpy()` are copy-semantics by design — see [`../../detailed-design/python-sdk-binding-surface.md` §4](../../detailed-design/python-sdk-binding-surface.md). An opt-in `from_numpy_zerocopy()` is a future possibility, not a Phase 6.5 commitment.
+- **Fat-wheel packaging** (bundling all three backends in a single ~100 MB wheel). Decided against in ADR-0019 in favour of PEP-508 extras.
+- **PyPy + GraalPy + IronPython** targets. The cibuildwheel matrix is CPython 3.9–3.13 only.
+- **CUDA wheel variant** (e.g. `tensor-named-axis[cuda]`). The WebGPU adapter via Dawn already covers GPU; CUDA-direct stays disqualified per ADR-0006.
+- **Stable ABI surface across Python minor versions.** The wheel matrix ships per-CPython-minor wheels explicitly; users on a not-yet-shipped Python version (3.14+) wait for the matrix to add it.
+
+### 5.2 Out of scope at the docs-system level
+
+- **Auto-generated API docs.** No Doxygen, no Sphinx-autodoc against `include/tensor/`. Per the citability discipline (G-8 / ADR-0015), public names trace to math-literature names via the §12 glossary; auto-generation would produce docs whose vocabulary drifts from the math.
+- **A separate "tutorials" project repo.** Tutorials stay in this repo (`tutorials/` for C++, `python/notebooks/` for Python). Diátaxis quadrants live under `docs/user-manual/`. One repository, one build, one bibliography.
+- **A wiki.** Mediawiki / Confluence / GitHub Wiki would compete with the pentaglyph-docs framework. All ratified content lives in versioned files under `docs/`.
 
 ## 6. Success criteria (concrete, measurable)
 

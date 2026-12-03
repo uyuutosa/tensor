@@ -1,0 +1,6 @@
+[
+{"n": 16, "ct_literal_ms": 0.0056, "ct_runtime_string_ms": 0.0067, "core_contract_ms": 0.0247, "v1_runtime_evaluator_ms": 0.1534},
+{"n": 32, "ct_literal_ms": 0.0264, "ct_runtime_string_ms": 0.0274, "core_contract_ms": 0.1518, "v1_runtime_evaluator_ms": 1.1979},
+{"n": 64, "ct_literal_ms": 0.1605, "ct_runtime_string_ms": 0.1616, "core_contract_ms": 1.0655, "v1_runtime_evaluator_ms": 9.4642},
+{"n": 128, "ct_literal_ms": 1.1264, "ct_runtime_string_ms": 1.1274, "core_contract_ms": 7.8078, "v1_runtime_evaluator_ms": 76.4708}
+]
