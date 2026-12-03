@@ -48,12 +48,14 @@ template <class X>
 using T_of_t = typename value_type_of<X>::type;
 
 // Extent of each axis label, fixed by the first file that uses the label.
+// An index has one extent at both heights: the upper label "^a" and the lower
+// label "a" share it.
 class Extents {
 public:
     void record(std::string_view label, std::size_t n, std::string_view where) {
-        auto it = m_.find(label);
+        auto it = m_.find(key(label));
         if (it == m_.end()) {
-            m_.emplace(std::string(label), n);
+            m_.emplace(std::string(key(label)), n);
         } else if (it->second != n) {
             throw std::runtime_error(std::string(where) + ": axis '" + std::string(label) + "' has extent " +
                                      std::to_string(n) + ", but an earlier tensor gave it " +
@@ -61,7 +63,7 @@ public:
         }
     }
     [[nodiscard]] std::size_t at(std::string_view label, std::string_view where) const {
-        auto it = m_.find(label);
+        auto it = m_.find(key(label));
         if (it == m_.end()) {
             throw std::runtime_error(std::string(where) + ": the extent of axis '" + std::string(label) +
                                      "' is unknown (no data file uses it yet)");
@@ -69,16 +71,19 @@ public:
         return it->second;
     }
 
-    [[nodiscard]] bool has(std::string_view label) const { return m_.find(label) != m_.end(); }
+    [[nodiscard]] bool has(std::string_view label) const { return m_.find(key(label)) != m_.end(); }
 
     // A copy with the extent of one label replaced (a part of an independent index).
     [[nodiscard]] Extents with(std::string_view label, std::size_t n) const {
         Extents e = *this;
-        e.m_[std::string(label)] = n;
+        e.m_[std::string(key(label))] = n;
         return e;
     }
 
 private:
+    [[nodiscard]] static std::string_view key(std::string_view label) {
+        return !label.empty() && label.front() == '^' ? label.substr(1) : label;
+    }
     std::map<std::string, std::size_t, std::less<>> m_;
 };
 

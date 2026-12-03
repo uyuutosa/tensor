@@ -139,6 +139,62 @@ def _labels(script: str) -> List[str]:
     return out
 
 
+def _base(label: str) -> str:
+    """The index name without its height: '^a' -> 'a'."""
+    return label[1:] if label.startswith("^") else label
+
+
+def _ident(label: str) -> str:
+    """A label as part of an identifier: '^a' -> 'Ua'."""
+    return label.replace("^", "U")
+
+
+def _read_scripts(s: str, k: int) -> Tuple[Optional[List[str]], int]:
+    """Read the sub- and superscripts that follow a name at s[k].
+
+    Scripts may come in any order and be separated by {} (T^{a}{}_{b}). An
+    upper index is returned with a leading '^' ('^a'), the label it has in the
+    type. Returns (None, k) when no script follows.
+    """
+    labels: Optional[List[str]] = None
+    j = k
+    while True:
+        q = j
+        while q < len(s) and s[q] == " ":
+            q += 1
+        m = re.match(r"\{\s*\}\s*(?=[_^])", s[q:])
+        if m and labels is not None:
+            j = q + len(m.group(0))
+            continue
+        if q < len(s) and s[q] in "_^":
+            mark = s[q]
+            script, j = _skip_script(s, q)
+            labels = (labels or []) + [("^" + lab if mark == "^" else lab) for lab in _labels(script)]
+            continue
+        break
+    return (labels, j) if labels is not None else (None, k)
+
+
+def _write_scripts(labels: List[str]) -> str:
+    """The scripts of a label list: ['^a', 'b', 'c'] -> '^{a}_{b,c}'."""
+    out, run, mark = [], [], ""
+
+    def flush():
+        if not run:
+            return
+        names = [n if len(n) == 1 else f"\\mathsf{{{n}}}" for n in run]
+        out.append(f"{mark}{{{','.join(names)}}}")
+
+    for lab in labels:
+        m = "^" if lab.startswith("^") else "_"
+        if m != mark:
+            flush()
+            run, mark = [], m
+        run.append(_base(lab))
+    flush()
+    return "".join(out)
+
+
 def scan_vars(expr: str) -> List[Var]:
     """Variables of an expression in order of appearance, with their subscripts."""
     out: List[Var] = []
@@ -178,10 +234,9 @@ def scan_vars(expr: str) -> List[Var]:
         j = i
         while j < len(s) and s[j] == " ":
             j += 1
-        labels = None
-        if j < len(s) and s[j] == "_":
-            script, i = _skip_script(s, j)
-            labels = _labels(script)
+        labels, j2 = _read_scripts(s, j)
+        if labels is not None:
+            i = j2
         out.append(Var(name, labels))
     return out
 
@@ -306,13 +361,10 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
             out.append(c)
             i += 1
             continue
-        k = i
-        while k < len(s) and s[k] == " ":
-            k += 1
-        if k < len(s) and s[k] == "_":
-            script, k2 = _skip_script(s, k)
-            labels = _labels(script)
-            hit = [lab for lab in labels if lab in fixed]
+        labels, k2 = _read_scripts(s, i)
+        if labels is not None:
+            k = i
+            hit = [lab for lab in labels if _base(lab) in fixed]
             if hit:
                 if len(hit) > 1:
                     raise DocumentError(f"{where}: '{name}' has more than one index fixed by an iteration")
@@ -320,7 +372,7 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
                     raise DocumentError(f"{where}: '{name}' is used both with and without the fixed index")
                 sliced[name] = (hit[0], labels)
                 rest = [lab for lab in labels if lab != hit[0]]
-                out.append(f"_{{{','.join(rest)}}}" if rest else "")
+                out.append(_write_scripts(rest) if rest else "")
             else:
                 out.append(s[k:k2])
             i = k2
@@ -385,15 +437,11 @@ def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[
             out.append(c)
             i += 1
             continue
-        k = i
-        while k < len(s) and s[k] == " ":
-            k += 1
         decl = declared.get(name)
-        if not (k < len(s) and s[k] == "_") or decl is None:
+        labels, k2 = _read_scripts(s, i)
+        if labels is None or decl is None:
             out.append(s[start:i])
             continue
-        script, k2 = _skip_script(s, k)
-        labels = _labels(script)
         if sorted(labels) == sorted(decl):
             out.append(s[start:k2])
         else:
@@ -401,11 +449,17 @@ def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[
                 raise DocumentError(
                     f"{where}: '{name}' has {len(decl)} indices ({','.join(decl)}) but is written with "
                     f"{len(labels)} ({','.join(labels)})")
-            new = f"{name}To{''.join(labels)}"
+            for d, w in zip(decl, labels):
+                if d.startswith("^") != w.startswith("^"):
+                    raise DocumentError(
+                        f"{where}: '{name}' is declared with {_write_scripts(decl)} but written with "
+                        f"{_write_scripts(labels)}: a rename keeps each index's height (raising or "
+                        "lowering an index needs the metric)")
+            new = f"{name}To{''.join(_ident(lab) for lab in labels)}"
             if new in declared:
                 raise DocumentError(f"{where}: cannot rename '{name}': the name '{new}' is taken")
             renames[new] = (name, labels)
-            out.append(f"\\mathrm{{{new}}}_{{{','.join(labels)}}}")
+            out.append(f"\\mathrm{{{new}}}{_write_scripts(labels)}")
         i = k2
     return "".join(out), renames
 
@@ -418,24 +472,18 @@ def _rewrite_delta(expr: str, made: Dict[str, Tuple[str, str]], where: str) -> s
     out: List[str] = []
     i = 0
     for m in DELTA_RE.finditer(expr):
-        k = m.end()
-        while k < len(expr) and expr[k] == " ":
-            k += 1
-        if k >= len(expr) or expr[k] != "_":
-            raise DocumentError(f"{where}: the Kronecker delta \\delta needs two indices, as in \\delta_{{p,k}}")
-        script, k2 = _skip_script(expr, k)
-        labs = _labels(script)
-        if len(labs) != 2 or not all(re.fullmatch(r"[A-Za-z]+", x) for x in labs):
+        labs, k2 = _read_scripts(expr, m.end())
+        if labs is None or len(labs) != 2 or not all(re.fullmatch(r"\^?[A-Za-z]+", x) for x in labs):
             raise DocumentError(f"{where}: the Kronecker delta \\delta needs two indices, as in \\delta_{{p,k}}")
         a, b = labs
-        if a == b:
-            raise DocumentError(f"{where}: \\delta_{{{a},{b}}} has one index twice; write two indices")
-        name = f"delta{a}{b}"
+        if _base(a) == _base(b):
+            raise DocumentError(f"{where}: \\delta{_write_scripts(labs)} has one index twice; write two indices")
+        name = f"delta{_ident(a)}{_ident(b)}"
         if made.get(name, (a, b)) != (a, b):
             raise DocumentError(f"{where}: two Kronecker deltas would share the name '{name}'")
         made[name] = (a, b)
         out.append(expr[i : m.start()])
-        out.append(f"\\mathrm{{{name}}}_{{{a},{b}}}")
+        out.append(f"\\mathrm{{{name}}}{_write_scripts(labs)}")
         i = k2
     out.append(expr[i:])
     return "".join(out)
@@ -501,9 +549,9 @@ def _independent(stmts: List[Stmt], source: str) -> Optional[Tuple[str, int]]:
     for s in stmts:
         if s.kind == "loop" and s.letter == n:
             raise DocumentError(f"{source}:{s.line}: '{n}' is declared independent, so it cannot be iterated")
-    carries = {s.target.name for s in stmts if s.target and n in (s.target.labels or [])}
+    carries = {s.target.name for s in stmts if s.target and n in map(_base, s.target.labels or [])}
     for s in stmts:
-        if s.kind not in ("equation", "update") or n in (s.target.labels or []):
+        if s.kind not in ("equation", "update") or n in map(_base, s.target.labels or []):
             continue
         mixed = sorted({u for u in s.uses if u in carries})
         if mixed:
@@ -565,7 +613,7 @@ def emit_program(formulas, source: str) -> str:
                 lab, written = sliced[u]
                 axis, rest = fixed_axis(s, u, lab, written)
                 parts.append(f'bind<"{u}">(tp::slice<double{_labels_targs(rest)}>({ref(u)}, "{axis}", '
-                             f'{fixed[lab]}, "{where(s)}"))')
+                             f'{fixed[_base(lab)]}, "{where(s)}"))')
             else:
                 parts.append(f'bind<"{u}">({ref(u)})')
         return ", ".join(parts)
@@ -584,7 +632,7 @@ def emit_program(formulas, source: str) -> str:
             if u in labels:
                 raise DocumentError(f"{where(s)}: the name '{u}' of a Kronecker delta is taken")
             a, b = deltas[u]
-            if split and split[0] in (a, b):
+            if split and split[0] in (_base(a), _base(b)):
                 raise DocumentError(f"{where(s)}: \\delta_{{{a},{b}}} uses the independent index {split[0]}")
             line = [f'#line {s.line} "{source}"']
             if split:
@@ -637,7 +685,7 @@ def emit_program(formulas, source: str) -> str:
                     raise DocumentError(f"{where(s)}: '{name}' is written before it has a value")
                 code.append(f'{pad}rec.write("{s.path}", {ref(name)}, "{where(s)}");')
             elif s.kind == "equation":
-                if any(lab in fixed for lab in (s.target.labels or [])):
+                if any(_base(lab) in fixed for lab in (s.target.labels or [])):
                     raise DocumentError(f"{where(s)}: to fill one slice of '{name}', write it with \\leftarrow")
                 lhs_txt, rhs_txt = s.body.split("=", 1)
                 rhs_txt, ren = rename_uses(rhs_txt, labels, where(s))
@@ -659,16 +707,16 @@ def emit_program(formulas, source: str) -> str:
                 if name not in defined:
                     raise DocumentError(f"{where(s)}: '{name}' is updated before it has a value")
                 sub = list(s.target.labels or [])
-                hit = [lab for lab in sub if lab in fixed]
-                rest = [lab for lab in sub if lab not in fixed]
+                hit = [lab for lab in sub if _base(lab) in fixed]
+                rest = [lab for lab in sub if _base(lab) not in fixed]
                 rhs_txt, ren = rename_uses(s.rhs, labels, where(s))
                 rhs, sliced = fix_indices(rhs_txt, fixed, where(s))
-                lhs = f"\\mathrm{{{name}next}}" + (f"_{{{','.join(rest)}}}" if rest else "")
+                lhs = f"\\mathrm{{{name}next}}" + (_write_scripts(rest) if rest else "")
                 lit = _raw(f"{lhs}={rhs}")
                 b = binds(s, [v.name for v in scan_vars(rhs_txt)], sliced, fixed, None, ren)
                 if hit:
                     axis, _ = fixed_axis(s, name, hit[0], sub)
-                    code.append(f'{pad}tp::assign_slice({ref(name)}, "{axis}", {fixed[hit[0]]}, {lit}_tex({b}), '
+                    code.append(f'{pad}tp::assign_slice({ref(name)}, "{axis}", {fixed[_base(hit[0])]}, {lit}_tex({b}), '
                                 f'"{where(s)}");')
                 else:
                     ty = (f"std::remove_reference_t<decltype(*{_cid(name)})>" if defined[name] == "optional"
