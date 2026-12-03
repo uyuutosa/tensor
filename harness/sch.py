@@ -67,6 +67,7 @@ DOCUMENT_CODES = [
     (r"is used before anything gives it a value|is (?:written|updated) before it has a value", "UNDEFINED"),
     (r"no statement says .* are of one kind|is of the kind .* and '", "RENAME_KIND"),
     (r"keeps each index's height", "RENAME_HEIGHT"),
+    (r"the same indices in another order", "RENAME_ORDER"),
     (r"is already of the kind", "KIND_TWICE"),
     (r"indices \(.*\) but is written with|is written with \d+ indices but has", "INDEX_COUNT"),
     (r"Kronecker delta|\\delta", "DELTA"),

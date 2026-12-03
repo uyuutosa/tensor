@@ -98,9 +98,15 @@ values along renamed axes, matched by position: after `R_{r} \leftarrow
 \text{grid\_r.csv}`, `R_{p}` is the grid along `p`, and after `M_{e,c} = \ldots`,
 `M_{e,d}` is `M` with its second axis called `d` (so `\sum_{e} M_{e,c} M_{e,d}` is
 its Gram matrix). The new labels take the extents of the old ones; a use with a
-different number of indices is an error at its line. Writing the indices of the
-declaration in another order (`M_{c,e}`) still names the same axes, as everywhere
-in named-tensor notation. No Kronecker delta is needed for a rename.
+different number of indices is an error at its line. No Kronecker delta is
+needed for a rename.
+
+Writing the indices of the declaration in another order (`M_{c,e}` after
+`M_{e,c}`) is an error at its line. Matched by name, it would be `M` itself; read
+as ordinary notation, it is the transpose, and nothing would say that the two
+readings differ. A transpose is written by giving the result its own indices:
+`B_{c,e} = M_{e,c}`. `--implicit-renames` keeps the old reading (matched by
+name).
 
 A rename maps an index to another of the same kind, and the document says which
 indices are of one kind: `p,r \in \mathrm{radial}` (any formula of the form

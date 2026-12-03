@@ -473,8 +473,22 @@ def rename_uses(expr: str, declared: Dict[str, List[str]], where: str,
         if labels is None or decl is None:
             out.append(s[start:i])
             continue
-        if sorted(labels) == sorted(decl):
+        if labels == decl:
             out.append(s[start:k2])
+        elif sorted(labels) == sorted(decl):
+            if kinds is None:
+                # --implicit-renames keeps the old reading: matched by name.
+                out.append(s[start:k2])
+            else:
+                # The same indices in another order. Matched by name, this is the
+                # variable itself; read as ordinary notation, a transpose. The two
+                # readings disagree and nothing would say so, so refuse it.
+                raise DocumentError(
+                    f"{where}: '{name}' is declared with {_write_scripts(decl)} but written with "
+                    f"{_write_scripts(labels)}, the same indices in another order. Indices are matched "
+                    f"by name, so this would be '{name}' itself, not its transpose. Write "
+                    f"{_write_scripts(decl)}; for a transpose, give the result its own indices "
+                    f"(as in B{_write_scripts(labels)}={name}{_write_scripts(decl)})")
         else:
             if len(labels) != len(decl):
                 raise DocumentError(
