@@ -94,6 +94,15 @@ Conditions
 \end_layout
 
 \begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $e,i,j,k,l,p,q\in\mathrm{space}$
+\end_inset
+
+.
+\end_layout
+
+
+\begin_layout Standard
 The pressure is multiplied by 
 \begin_inset Formula $\alpha\leftarrow1.0$
 \end_inset
