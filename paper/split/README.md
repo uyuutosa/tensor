@@ -12,7 +12,7 @@ so that each can be cited with its own evidence:
 
 The three share `preamble.tex` and `refs.bib`. The companion-paper entries in
 `refs.bib` (`sato2026type`, `sato2026documents`, `sato2026cases`) get their
-DOIs when the papers are published.
+DOIs (reserved at Zenodo: type 10.5281/zenodo.24786239, documents 10.5281/zenodo.24786242, cases 10.5281/zenodo.24786244).
 
 ## Build
 
