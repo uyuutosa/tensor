@@ -137,6 +137,46 @@
     "y_{i} = \\operatorname{K}\\left(m_{i}\\right)"
    ],
    "verdict": "accepted"
+  },
+  {
+   "id": "einstein_matvec",
+   "cite": "",
+   "equations": [
+    "v^{a} = A^{a}{}_{b} x^{b}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "trace_heights",
+   "cite": "",
+   "equations": [
+    "c = A^{i}{}_{i}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "ricci_contraction",
+   "cite": "",
+   "equations": [
+    "Q_{b,d} = R^{a}{}_{b,a,d}"
+   ],
+   "verdict": "accepted"
+  },
+  {
+   "id": "height_mismatch",
+   "cite": "",
+   "equations": [
+    "y^{i} = x^{i} + z_{i}"
+   ],
+   "verdict": "index_upper_on_one_side_lower_on_the_other"
+  },
+  {
+   "id": "index_thrice",
+   "cite": "",
+   "equations": [
+    "c = x^{a} y_{a} z_{a}"
+   ],
+   "verdict": "index_occurs_more_than_twice_in_a_product"
   }
  ]
 }
