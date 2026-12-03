@@ -23,7 +23,15 @@
 //   * +, -, juxtaposition / \cdot / * / \times, / and \frac broadcast over
 //     the union of the operands' index names;
 //   * summation is explicit: \sum_{k} removes k. A repeated index WITHOUT
-//     \sum is elementwise (no implicit Einstein summation);
+//     \sum is elementwise, as long as it has the same height both times;
+//   * an index has a height: `x_{i}` is a lower (covariant) index, `x^{i}` an
+//     upper (contravariant) one, and the height is part of the axis label
+//     (the upper index i is the label "^i", so TypedTensor<double, "^i">).
+//     An upper and a lower index of the same name in one product are summed
+//     (Einstein's convention): `v^{a} = A^{a}_{b} x^{b}`. The same pair within
+//     one variable is a trace: `t = A^{i}_{i}`. Only products contract; adding,
+//     dividing or comparing an upper index with a lower one is an error, and so
+//     is an index that occurs more than twice in one product;
 //   * the result's axes are ordered as written in the left-hand subscript.
 //
 // Grammar (whitespace ignored):
@@ -35,9 +43,10 @@
 //             | '\frac' '{' expr '}' '{' expr '}'
 //             | ('\exp'|'\log'|'\sqrt'|'\tanh'|'\sin'|'\cos') (group | factor)
 //             | number | indexed
-//   indexed  := name sub?
+//   indexed  := name script*        (script := sub | sup | '{}', e.g. T^{a}{}_{b})
 //   name     := letter | '\' greek-or-macro | ('\mathrm'|'\mathbf'|'\text'|'\operatorname') '{' word '}'
 //   sub      := '_' letter | '_' '{' letters '}' | '_' '{' word (',' word)* '}'
+//   sup      := '^' with the same forms (letters only: `x^{2}` is not a power)
 // In `_{ij}` every character is one index; with a comma, `_{batch,head}`
 // names are words.
 //
@@ -141,6 +150,36 @@ struct IndexSet {
     return r;
 }
 
+// Index heights. An upper index is stored with a leading '^' ("^i"); its base
+// is the name without it ("i"), and its flip is the same name at the other height.
+[[nodiscard]] constexpr bool is_upper(Name const& x) noexcept { return x.n > 0 && x.s[0] == '^'; }
+[[nodiscard]] constexpr Name base_of(Name const& x) noexcept {
+    return is_upper(x) ? make_name(x.view().substr(1)) : x;
+}
+[[nodiscard]] constexpr Name flip(Name const& x) noexcept {
+    if (is_upper(x)) return base_of(x);
+    Name r{};
+    r.push('^');
+    for (char c : x.view()) r.push(c);
+    return r;
+}
+// Base names of the indices of `a` that occur in `b` at the other height.
+[[nodiscard]] constexpr IndexSet opposite_pairs(IndexSet const& a, IndexSet const& b) noexcept {
+    IndexSet r{};
+    for (std::size_t i = 0; i < a.n; ++i) {
+        if (b.contains(flip(a.items[i]))) r.insert(base_of(a.items[i]));
+    }
+    return r;
+}
+// Remove both heights of each base name in `bases`.
+[[nodiscard]] constexpr IndexSet minus_bases(IndexSet const& a, IndexSet const& bases) noexcept {
+    IndexSet r{};
+    for (std::size_t i = 0; i < a.n; ++i) {
+        if (!bases.contains(base_of(a.items[i]))) r.insert(a.items[i]);
+    }
+    return r;
+}
+
 enum class Kind : unsigned char {
     Var, Num, Add, Sub, Mul, Div, Neg, Sum, Exp, Log, Sqrt, Tanh, Sin, Cos,
     Max, Min,        // \max_{i} / \min_{i}: reduce over the bound indices, like \sum
@@ -179,7 +218,7 @@ inline constexpr Rule kRules[] = {
 struct Node {
     Kind kind = Kind::Num;
     Name var{};          // Var: variable name
-    IndexSet idx{};      // Var: subscript; Sum: bound indices
+    IndexSet idx{};      // Var: subscript; Sum: bound indices; Mul: base names it contracts
     long long num = 0;   // Num: value * kNumScale (integer so the type stays structural & exact)
     int a = -1;          // first child
     int b = -1;          // second child
@@ -200,6 +239,8 @@ enum class Error : unsigned char {
     LhsVariableOnRhs,
     Capacity,
     RuleSignature,          // a rule's arguments do not have the indices its signature needs
+    HeightMismatch,         // an upper and a lower index of one name added, divided or compared
+    IndexOverused,          // an index occurs more than twice in one product
 };
 
 struct Equation {
@@ -636,12 +677,20 @@ private:
     }
 
     // Parse `_x`, `_{xyz}` or `_{word,word}` into `out`. Repeated indices are
-    // recorded (not deduplicated) through `repeated`.
-    constexpr bool parse_subscript(IndexSet& out, bool required, Name* repeated = nullptr) noexcept {
+    // recorded (not deduplicated) through `repeated`. With mark '^' the same
+    // forms are a superscript, and each name is stored as an upper index ("^x").
+    constexpr bool parse_subscript(IndexSet& out, bool required, Name* repeated = nullptr,
+                                   char mark = '_') noexcept {
         skip_ws();
-        if (peek() != '_') return !required;
+        if (peek() != mark) return !required;
         ++p_;
         skip_ws();
+        bool const up = mark == '^';
+        auto start = [&]() constexpr {
+            Name nm{};
+            if (up) nm.push('^');
+            return nm;
+        };
         auto add = [&](Name const& nm) constexpr {
             if (out.contains(nm)) {
                 if (repeated != nullptr && repeated->n == 0) *repeated = nm;
@@ -654,8 +703,8 @@ private:
             return true;
         };
         if (peek() != '{') {
-            if (!is_alpha(peek()) && !is_digit(peek())) return false;
-            Name nm{};
+            if (!is_alpha(peek()) && (up || !is_digit(peek()))) return false;
+            Name nm = start();
             nm.push(s_[p_++]);
             return add(nm);
         }
@@ -674,7 +723,7 @@ private:
                 ++p_;
                 continue;
             }
-            Name nm{};
+            Name nm = start();
             if (c == '\\') {
                 ++p_;
                 Name cmd{};
@@ -684,11 +733,13 @@ private:
                     v == "mathit" || v == "textsf") {
                     if (!eat('{') || !parse_word(nm) || !eat('}')) return false;
                 } else {
-                    nm = cmd;  // \alpha etc.
+                    for (char ch : v) {  // \alpha etc.
+                        if (!nm.push(ch)) return false;
+                    }
                 }
             } else if (words) {
                 if (!parse_word(nm)) return false;
-            } else if (is_alpha(c) || is_digit(c)) {
+            } else if (is_alpha(c) || (!up && is_digit(c))) {
                 nm.push(c);
                 ++p_;
             } else {
@@ -699,13 +750,35 @@ private:
         return eat('}');
     }
 
+    // `{}` that only separates scripts, as in T^{a}{}_{b}.
+    [[nodiscard]] constexpr bool at_empty_group_before_script() noexcept {
+        skip_ws();
+        if (peek() != '{') return false;
+        std::size_t q = p_ + 1;
+        while (q < s_.size() && s_[q] == ' ') ++q;
+        if (q >= s_.size() || s_[q] != '}') return false;
+        ++q;
+        while (q < s_.size() && s_[q] == ' ') ++q;
+        return q < s_.size() && (s_[q] == '_' || s_[q] == '^');
+    }
+
     constexpr int parse_indexed() noexcept {
         Node n{};
         n.kind = Kind::Var;
         if (!parse_name(n.var)) return fail_syntax_i();
         Name repeated{};
         std::size_t at = p_;
-        if (!parse_subscript(n.idx, /*required=*/false, &repeated)) return fail_syntax_i();
+        // Scripts in any order and number: x_{i}, x^{i}, A^{i}_{j}, T^{a}{}_{b}{}^{c}.
+        for (;;) {
+            skip_ws();
+            if (at_empty_group_before_script()) {
+                p_ = s_.find('}', p_) + 1;
+                continue;
+            }
+            char const m = peek();
+            if (m != '_' && m != '^') break;
+            if (!parse_subscript(n.idx, /*required=*/true, &repeated, m)) return fail_syntax_i();
+        }
         if (repeated.n != 0 && !failed()) {
             eq_.error = Error::RepeatedIndex;
             eq_.error_name = repeated;
@@ -715,6 +788,31 @@ private:
         return new_node(n);
     }
 };
+
+// Base names already summed inside the product rooted at `id` (by a contracting
+// product or a trace within one variable), for the "at most twice" rule.
+[[nodiscard]] constexpr IndexSet contracted_in(Equation const& eq, int id) noexcept {
+    Node const& n = eq.nodes[id];
+    switch (n.kind) {
+        case Kind::Var: return opposite_pairs(n.idx, n.idx);
+        case Kind::Neg: return contracted_in(eq, n.a);
+        case Kind::Mul: {
+            bool ok = true;
+            IndexSet r = set_union(n.idx, contracted_in(eq, n.a), ok);
+            return set_union(r, contracted_in(eq, n.b), ok);
+        }
+        default: return IndexSet{};
+    }
+}
+
+// Set eq.error to HeightMismatch if `a` and `b` hold one index at both heights.
+constexpr bool same_heights(Equation& eq, IndexSet const& a, IndexSet const& b) noexcept {
+    IndexSet const bad = opposite_pairs(a, b);
+    if (bad.n == 0) return true;
+    eq.error = Error::HeightMismatch;
+    eq.error_name = bad.items[0];
+    return false;
+}
 
 // Bottom-up index analysis. Returns false and sets eq.error on failure.
 constexpr bool analyze_node(Equation& eq, int id) noexcept {
@@ -741,7 +839,7 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
                 eq.error_name = n.var;
                 return false;
             }
-            n.free = n.idx;
+            n.free = minus_bases(n.idx, opposite_pairs(n.idx, n.idx));  // A^{i}_{i}: a trace
             return true;
         }
         case Kind::Num:
@@ -758,15 +856,39 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
             if (!analyze_node(eq, n.a)) return false;
             n.free = eq.nodes[n.a].free;
             return true;
+        case Kind::Mul: {
+            if (!analyze_node(eq, n.a) || !analyze_node(eq, n.b)) return false;
+            IndexSet const& fa = eq.nodes[n.a].free;
+            IndexSet const& fb = eq.nodes[n.b].free;
+            // An upper and a lower index of one name are summed (Einstein).
+            n.idx = opposite_pairs(fa, fb);
+            // ... but an index may occur at most twice in one product.
+            IndexSet const ca = contracted_in(eq, n.a);
+            IndexSet const cb = contracted_in(eq, n.b);
+            auto overused = [&](IndexSet const& names, IndexSet const& used) constexpr {
+                for (std::size_t i = 0; i < names.n; ++i) {
+                    if (used.contains(base_of(names.items[i]))) {
+                        eq.error = Error::IndexOverused;
+                        eq.error_name = base_of(names.items[i]);
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (overused(fa, cb) || overused(fb, ca) || overused(n.idx, ca) || overused(n.idx, cb)) return false;
+            n.free = minus_bases(set_union(fa, fb, ok), n.idx);
+            if (!ok) eq.error = Error::Capacity;
+            return ok;
+        }
         case Kind::Add:
         case Kind::Sub:
-        case Kind::Mul:
         case Kind::Div:
         case Kind::Lt:
         case Kind::Le:
         case Kind::Gt:
         case Kind::Ge:
             if (!analyze_node(eq, n.a) || !analyze_node(eq, n.b)) return false;
+            if (!same_heights(eq, eq.nodes[n.a].free, eq.nodes[n.b].free)) return false;
             n.free = set_union(eq.nodes[n.a].free, eq.nodes[n.b].free, ok);
             if (!ok) eq.error = Error::Capacity;
             return ok;
@@ -779,7 +901,9 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
             if (r.sig == Sig::Elementwise) {
                 IndexSet f{};
                 for (int k : ch) {
-                    if (k >= 0) f = set_union(f, eq.nodes[k].free, ok);
+                    if (k < 0) continue;
+                    if (!same_heights(eq, f, eq.nodes[k].free)) return false;
+                    f = set_union(f, eq.nodes[k].free, ok);
                 }
                 if (!ok) eq.error = Error::Capacity;
                 n.free = f;
@@ -808,13 +932,22 @@ constexpr bool analyze_node(Equation& eq, int id) noexcept {
         case Kind::Min: {
             if (!analyze_node(eq, n.a)) return false;
             IndexSet const& body = eq.nodes[n.a].free;
+            // \sum_{k} binds k at whichever height the body has it; record that
+            // height so evaluation removes the right axis.
+            IndexSet bound{};
             for (std::size_t i = 0; i < n.idx.n; ++i) {
-                if (!body.contains(n.idx.items[i])) {
+                Name const& k = n.idx.items[i];
+                if (body.contains(k)) {
+                    bound.insert(k);
+                } else if (body.contains(flip(k))) {
+                    bound.insert(flip(k));
+                } else {
                     eq.error = Error::SumIndexNotInBody;
-                    eq.error_name = n.idx.items[i];
+                    eq.error_name = k;
                     return false;
                 }
             }
+            n.idx = bound;
             n.free = set_minus(body, n.idx);
             return true;
         }
@@ -871,6 +1004,10 @@ inline constexpr Equation equation_of = analyze(S.view());
         case Error::RuleSignature:
             return "\\operatorname{" + nm + "}: the arguments do not have the indices the rule needs "
                    "(solve: A with two indices, exactly one shared with b)";
+        case Error::HeightMismatch:
+            return "index '" + nm + "' is upper on one side and lower on the other of a sum, quotient, "
+                   "comparison or rule (only a product sums an upper and a lower index)";
+        case Error::IndexOverused: return "index '" + nm + "' occurs more than twice in one product";
     }
     return "unknown error";
 }
@@ -937,6 +1074,16 @@ struct rule_signature_mismatch {
                   "tex: a rule's arguments do not have the indices its signature needs "
                   "(solve: A with two indices, exactly one shared with b)");
 };
+template <core::FixedString Index>
+struct index_upper_on_one_side_lower_on_the_other {
+    static_assert(always_false<Index>,
+                  "tex: an index is upper on one side and lower on the other of a sum, quotient, comparison "
+                  "or rule (only a product sums an upper and a lower index)");
+};
+template <core::FixedString Index>
+struct index_occurs_more_than_twice_in_a_product {
+    static_assert(always_false<Index>, "tex: an index occurs more than twice in one product");
+};
 template <core::FixedString Variable, core::FixedString Subscript, core::FixedString TensorLabels>
 struct subscript_does_not_match_tensor_labels {
     static_assert(always_false<Variable>,
@@ -999,6 +1146,10 @@ constexpr void report() {
         (void)sizeof(error::capacity_exceeded<E.count>);
     } else if constexpr (E.error == Error::RuleSignature) {
         (void)sizeof(error::rule_signature_mismatch<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::HeightMismatch) {
+        (void)sizeof(error::index_upper_on_one_side_lower_on_the_other<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::IndexOverused) {
+        (void)sizeof(error::index_occurs_more_than_twice_in_a_product<fs<E.error_name>>);
     }
 }
 
@@ -1456,6 +1607,58 @@ NamedArray<T> sum_of_factors(std::vector<NamedArray<T>> const& fs, IndexSet cons
     return r;
 }
 
+// Rename the upper axis "^k" of `a` to "k" for each base name k in `bases`
+// (so an upper and a lower axis can be matched by name and summed).
+template <class T>
+void lower_axes(NamedArray<T>& a, IndexSet const& bases) {
+    for (auto& l : a.labels) {
+        Name const nm = make_name(l);
+        if (is_upper(nm) && bases.contains(base_of(nm))) l.erase(0, 1);
+    }
+}
+
+// The trace of `a` over each base name k in `bases`: sum of the entries
+// where the axes "^k" and "k" have the same position (A^{i}_{i}).
+template <class T>
+NamedArray<T> trace_pairs(NamedArray<T> const& a, IndexSet const& bases) {
+    NamedArray<T> cur = a;
+    for (std::size_t b = 0; b < bases.n; ++b) {
+        std::string const lo(bases.items[b].view());
+        std::string const up = "^" + lo;
+        std::size_t const iu = cur.find(up), il = cur.find(lo);
+        if (cur.extents[iu] != cur.extents[il]) {
+            throw std::invalid_argument("tex: trace over '" + lo + "' needs equal extents of '" + up + "' and '" + lo +
+                                        "': " + std::to_string(cur.extents[iu]) + " vs " +
+                                        std::to_string(cur.extents[il]));
+        }
+        NamedArray<T> r;
+        for (std::size_t i = 0; i < cur.labels.size(); ++i) {
+            if (i != iu && i != il) {
+                r.labels.push_back(cur.labels[i]);
+                r.extents.push_back(cur.extents[i]);
+            }
+        }
+        r.data.assign(product(r.extents), T{});
+        auto const own = row_major(cur.extents);
+        std::size_t const diag = own[iu] + own[il];
+        std::size_t const n = cur.extents[iu];
+        // Offset in `cur` of each result element (diagonal position 0).
+        std::vector<std::size_t> rs(r.labels.size());
+        for (std::size_t k = 0, j = 0; k < cur.labels.size(); ++k) {
+            if (k != iu && k != il) rs[j++] = own[k];
+        }
+        for_each_index(r.extents, [&](std::size_t flat, std::vector<std::size_t> const& idx) {
+            std::size_t off = 0;
+            for (std::size_t j = 0; j < idx.size(); ++j) off += idx[j] * rs[j];
+            T acc{};
+            for (std::size_t t = 0; t < n; ++t) acc += cur.data[off + t * diag];
+            r.data[flat] = acc;
+        });
+        cur = std::move(r);
+    }
+    return cur;
+}
+
 template <class T, class Lookup>
 NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup);
 
@@ -1463,7 +1666,7 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup);
 template <class T, class Lookup>
 void collect_factors(Equation const& eq, int id, Lookup const& lookup, std::vector<NamedArray<T>>& out) {
     Node const& n = eq.nodes[id];
-    if (n.kind == Kind::Mul) {
+    if (n.kind == Kind::Mul && n.idx.n == 0) {  // a contracting product is evaluated on its own
         collect_factors<T>(eq, n.a, lookup, out);
         collect_factors<T>(eq, n.b, lookup, out);
     } else {
@@ -1480,7 +1683,11 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         return x;
     };
     switch (n.kind) {
-        case Kind::Var: return lookup(n.var.view());
+        case Kind::Var: {
+            IndexSet const tr = opposite_pairs(n.idx, n.idx);
+            if (tr.n == 0) return lookup(n.var.view());
+            return trace_pairs(lookup(n.var.view()), tr);
+        }
         case Kind::Num: {
             NamedArray<T> s;
             s.data = {static_cast<T>(static_cast<double>(n.num) / static_cast<double>(kNumScale))};
@@ -1534,15 +1741,24 @@ NamedArray<T> eval_node(Equation const& eq, int id, Lookup const& lookup) {
         case Kind::Sub:
             return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
                                     [](T x, T y) { return x - y; });
-        case Kind::Mul:
-            return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
-                                    [](T x, T y) { return x * y; });
+        case Kind::Mul: {
+            if (n.idx.n == 0) {
+                return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
+                                        [](T x, T y) { return x * y; });
+            }
+            // Einstein: sum over the upper/lower pairs, fused with the product.
+            NamedArray<T> x = eval_node<T>(eq, n.a, lookup);
+            NamedArray<T> y = eval_node<T>(eq, n.b, lookup);
+            lower_axes(x, n.idx);
+            lower_axes(y, n.idx);
+            return sum_of_product(x, y, n.idx);
+        }
         case Kind::Div:
             return broadcast_binary(eval_node<T>(eq, n.a, lookup), eval_node<T>(eq, n.b, lookup),
                                     [](T x, T y) { return x / y; });
         case Kind::Sum: {
             Node const& body = eq.nodes[n.a];
-            if (body.kind == Kind::Mul) {
+            if (body.kind == Kind::Mul && body.idx.n == 0) {
                 std::vector<NamedArray<T>> factors;
                 collect_factors<T>(eq, n.a, lookup, factors);
                 if (factors.size() == 2) return sum_of_product(factors[0], factors[1], n.idx);
