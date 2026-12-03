@@ -174,6 +174,29 @@ jobs:
           rm $d/typo.lyx $d/nokind.lyx
           echo "OK: renames are checked against the declared kinds"
 
+      - name: Drive a document through the harness (structure, edit, check, run, verify)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # harness/sch.py gives each operation a JSON answer. A typo and a
+          # forgotten sum, made with "edit", come back as structured
+          # diagnostics at the formula's id; the document itself runs and
+          # passes its oracle, and the typo run with the old renames fails it.
+          d=lyx-export/fixtures/program
+          h="python3 harness/sch.py"
+          $h structure $d/rename_kinds.lyx | python3 -c "import json,sys; r=json.load(sys.stdin); k = r['kinds']; assert sorted(k) == ['f', 'g'] and len(set(k.values())) == 1 and 'features' in k['f'], k"
+          $h edit $d/rename_kinds.lyx --id f10 --body 'Y_{s,c}=\sum_{f}X_{s,c}W_{f,c}' --out "$RUNNER_TEMP/typo.lyx" > /dev/null
+          cp $d/rename_x.csv $d/rename_w.csv "$RUNNER_TEMP/"
+          $h check "$RUNNER_TEMP/typo.lyx" | python3 -c "import json,sys; d=json.load(sys.stdin)['diagnostics'][0]; assert (d['code'], d['id'], d['names']) == ('RENAME_KIND', 'f10', ['X', 'f', 'c']), d"
+          $h edit $d/rename_kinds.lyx --id f10 --body 'Y_{s,c}=X_{s,f}W_{f,c}' --out "$RUNNER_TEMP/nosum.lyx" > /dev/null
+          $h check "$RUNNER_TEMP/nosum.lyx" | python3 -c "import json,sys; d=json.load(sys.stdin)['diagnostics'][0]; assert (d['code'], d['rule'], d['id']) == ('lhs_rhs_index_mismatch', 'C3', 'f10'), d"
+          $h run $d/rename_kinds.lyx > "$RUNNER_TEMP/run.json"
+          $h verify "$RUNNER_TEMP/run.json" harness/oracles/rename_kinds.json | python3 -c "import json,sys; assert json.load(sys.stdin)['passed']"
+          $h run "$RUNNER_TEMP/typo.lyx" --implicit-renames > "$RUNNER_TEMP/typo.json"
+          $h verify "$RUNNER_TEMP/typo.json" harness/oracles/rename_kinds.json | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['checks'][0]['got'] == 53.0, r"
+          test -z "$(git status --porcelain -- $d)"
+          echo "OK: the harness reports, runs and verifies"
+
       - name: Run an independent index in parts (\forall n)
         shell: bash
         run: |

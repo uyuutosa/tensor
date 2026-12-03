@@ -1,0 +1,11 @@
+{
+ "name": "runge_kutta_oscillator",
+ "doc": "lyx-export/fixtures/program/runge_kutta_oscillator.lyx",
+ "source": "cos 1 to RK4 accuracy, 10 steps of h = 0.1",
+ "scalars": {
+  "c": {
+   "value": 0.540303,
+   "rtol": 2e-06
+  }
+ }
+}

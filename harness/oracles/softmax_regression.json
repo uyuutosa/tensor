@@ -1,0 +1,11 @@
+{
+ "name": "softmax_regression",
+ "doc": "lyx-export/fixtures/program/softmax_regression.lyx",
+ "source": "the same 200 steps in NumPy (CI step 'Run a document as a program')",
+ "scalars": {
+  "L": {
+   "value": 0.0723713,
+   "rtol": 2e-06
+  }
+ }
+}

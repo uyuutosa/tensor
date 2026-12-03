@@ -1,0 +1,11 @@
+{
+ "name": "iris",
+ "doc": "paper/v3/cases/iris/iris.lyx",
+ "source": "the same 500 steps in NumPy, learning rate 0.5",
+ "scalars": {
+  "L": {
+   "value": 0.0662757,
+   "rtol": 2e-06
+  }
+ }
+}

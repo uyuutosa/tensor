@@ -1,0 +1,15 @@
+{
+ "name": "equilibrium_rules",
+ "doc": "lyx-export/fixtures/program/equilibrium/equilibrium_rules.lyx",
+ "source": "the loop version (pi written as 3.141593 moves lambda in the 6th digit)",
+ "scalars": {
+  "lambda": {
+   "value": 0.565254,
+   "rtol": 2e-06
+  },
+  "nu": {
+   "value": 0.235734,
+   "rtol": 2e-06
+  }
+ }
+}

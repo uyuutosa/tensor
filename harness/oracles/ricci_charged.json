@@ -1,0 +1,13 @@
+{
+ "name": "ricci_charged",
+ "doc": "paper/v3/cases/ricci/ricci.lyx",
+ "source": "Kerr-Newman, Q = 0.5: the trace vanishes, the components do not",
+ "files": {
+  "Trace.csv": {
+   "max_abs_le": 1e-08
+  },
+  "Largest.csv": {
+   "min_ge": 1e-05
+  }
+ }
+}
