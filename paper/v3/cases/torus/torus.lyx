@@ -85,6 +85,14 @@ Field lines of a torus by Biot–Savart and an 8th-order Runge–Kutta
 \end_layout
 
 \begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $i,j,l\in\mathrm{space}$
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Standard
 The coils are straight segments from 
 \begin_inset Formula $P_{q,i}\leftarrow\text{coil\_start.csv}$
 \end_inset

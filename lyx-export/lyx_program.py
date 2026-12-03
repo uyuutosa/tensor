@@ -20,6 +20,13 @@ algorithm written the way a paper writes one:
 - ``R_{p}`` after ``R_{r} \\leftarrow ...`` — the same values along an axis
   named ``p``: a variable written under other indices than it was declared
   with has its axes renamed by position (no Kronecker delta needed).
+- ``i,j,k,l \\in \\mathrm{space}`` — the indices i, j, k, l are of one kind
+  (they run over the same axis). A rename may only map an index to another
+  of its kind: with ``X_{s,f}`` declared, ``X_{s,c}`` is an error unless the
+  document says ``f`` and ``c`` are of one kind — otherwise a typo of ``f``
+  would silently become a new axis ``c`` (and pass whenever the extents agree).
+  ``--implicit-renames`` restores the old behaviour, renaming by position
+  without the check.
 - ``\\delta_{p,k}`` — the Kronecker delta, when the document does not define
   ``\\delta`` itself: 1 where the two indices are equal, 0 elsewhere. It takes
   the traces a rename cannot write (``\\sum_{p,k} \\delta_{p,k} R_{k,p}``) and
@@ -65,6 +72,7 @@ def _is_call(s: str, cmd: str, name: Optional[str], j: int) -> bool:
 WRAPPED_INDEX = {"mathsf", "mathrm", "text", "name", "mathit"}
 
 INDEPENDENT_RE = re.compile(r"^\\forall\s*([A-Za-z])$")
+KIND_RE = re.compile(r"^((?:\\?[A-Za-z]+\s*,\s*)*\\?[A-Za-z]+)\s*\\in(?![A-Za-z])\s*(\S.*)$")
 LOOP_RE = re.compile(r"^([A-Za-z])\s*=\s*1\s*,\s*\\(?:ldots|dots|cdots)\s*,\s*(\d+)$")
 NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 TEXT_RE = re.compile(r"^\\(?:text|texttt|mathtt)\{(.*)\}$")
@@ -257,6 +265,11 @@ def classify(formulas) -> List[Stmt]:
         if m:
             stmts.append(Stmt("independent", f.line_no, body, letter=m.group(1), depth=depth))
             continue
+        m = KIND_RE.match(body)
+        if m and "=" not in body and "\\leftarrow" not in body:
+            names = [x.strip().lstrip("\\") for x in m.group(1).split(",")]
+            stmts.append(Stmt("kind", f.line_no, body, rhs=" ".join(m.group(2).split()), uses=names, depth=depth))
+            continue
         m = LOOP_RE.match(body)
         if m:
             stmts.append(Stmt("loop", f.line_no, body, count=int(m.group(2)), letter=m.group(1), depth=depth))
@@ -379,13 +392,31 @@ def fix_indices(expr: str, fixed: Dict[str, str], where: str) -> Tuple[str, Dict
     return "".join(out), sliced
 
 
-def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[str, Dict[str, Tuple[str, List[str]]]]:
+def _kinds(stmts: List["Stmt"], source: str) -> Dict[str, str]:
+    """The kind of each index named in a ``i,j,k \\in K`` statement."""
+    kinds: Dict[str, str] = {}
+    for s in stmts:
+        if s.kind != "kind":
+            continue
+        for n in s.uses:
+            if n in kinds and kinds[n] != s.rhs:
+                raise DocumentError(f"{source}:{s.line}: the index '{n}' is already of the kind {kinds[n]}")
+            kinds[n] = s.rhs
+    return kinds
+
+
+def rename_uses(expr: str, declared: Dict[str, List[str]], where: str,
+                kinds: Optional[Dict[str, str]] = None) -> Tuple[str, Dict[str, Tuple[str, List[str]]]]:
     """Rewrite each use of a variable under other indices than it was declared with.
 
     A paper that declares R_{r} and then writes R_{p} means the same values
     along an axis named p: the axes are renamed by position. The use becomes a
     variable of its own (bound to the renamed tensor); the returned map gives,
     for each such name, the variable it renames and its new labels.
+
+    With ``kinds`` (the default in a program), each renamed index must be of the
+    same kind as the one it replaces (``i,j \\in K`` in the document); without
+    it the axes are renamed by position unchecked (``--implicit-renames``).
     """
     out: List[str] = []
     renames: Dict[str, Tuple[str, List[str]]] = {}
@@ -455,6 +486,15 @@ def rename_uses(expr: str, declared: Dict[str, List[str]], where: str) -> Tuple[
                         f"{where}: '{name}' is declared with {_write_scripts(decl)} but written with "
                         f"{_write_scripts(labels)}: a rename keeps each index's height (raising or "
                         "lowering an index needs the metric)")
+                if kinds is not None and _base(d) != _base(w):
+                    kd, kw = kinds.get(_base(d)), kinds.get(_base(w))
+                    if kd is None or kd != kw:
+                        why = (f"'{_base(d)}' is of the kind {kd} and '{_base(w)}' of the kind {kw}" if kd and kw
+                               else f"no statement says '{_base(d)}' and '{_base(w)}' are of one kind")
+                        raise DocumentError(
+                            f"{where}: '{name}' is declared with {_write_scripts(decl)} but written with "
+                            f"{_write_scripts(labels)}: {why}. If the axis is meant to be renamed, write "
+                            f"'{_base(d)},{_base(w)} \\in <kind>' in the document; otherwise the index is a typo")
             new = f"{name}To{''.join(_ident(lab) for lab in labels)}"
             if new in declared:
                 raise DocumentError(f"{where}: cannot rename '{name}': the name '{new}' is taken")
@@ -561,9 +601,11 @@ def _independent(stmts: List[Stmt], source: str) -> Optional[Tuple[str, int]]:
     return n, d.line
 
 
-def emit_program(formulas, source: str) -> str:
+def emit_program(formulas, source: str, implicit_renames: bool = False) -> str:
     """Emit a C++ program that runs the document (see the module docstring)."""
     stmts = classify(formulas)
+    kinds = None if implicit_renames else _kinds(stmts, source)
+    stmts = [s for s in stmts if s.kind != "kind"]
     deltas = _builtin_deltas(stmts, source)
     split = _independent(stmts, source)
     stmts = [s for s in stmts if s.kind != "independent"]
@@ -688,7 +730,7 @@ def emit_program(formulas, source: str) -> str:
                 if any(_base(lab) in fixed for lab in (s.target.labels or [])):
                     raise DocumentError(f"{where(s)}: to fill one slice of '{name}', write it with \\leftarrow")
                 lhs_txt, rhs_txt = s.body.split("=", 1)
-                rhs_txt, ren = rename_uses(rhs_txt, labels, where(s))
+                rhs_txt, ren = rename_uses(rhs_txt, labels, where(s), kinds)
                 body, sliced = fix_indices(f"{lhs_txt}={rhs_txt}", fixed, where(s))
                 lit = _raw(body)
                 b = binds(s, [v.name for v in scan_vars(rhs_txt)], sliced, fixed, name, ren)
@@ -709,7 +751,7 @@ def emit_program(formulas, source: str) -> str:
                 sub = list(s.target.labels or [])
                 hit = [lab for lab in sub if _base(lab) in fixed]
                 rest = [lab for lab in sub if _base(lab) not in fixed]
-                rhs_txt, ren = rename_uses(s.rhs, labels, where(s))
+                rhs_txt, ren = rename_uses(s.rhs, labels, where(s), kinds)
                 rhs, sliced = fix_indices(rhs_txt, fixed, where(s))
                 lhs = f"\\mathrm{{{name}next}}" + (_write_scripts(rest) if rest else "")
                 lit = _raw(f"{lhs}={rhs}")

@@ -94,6 +94,15 @@ Conditions
 \end_layout
 
 \begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $c,i,j,k,l,p,q\in\mathrm{spacetime}$
+\end_inset
+
+.
+\end_layout
+
+
+\begin_layout Standard
 The black hole has mass 
 \begin_inset Formula $M\leftarrow1$
 \end_inset

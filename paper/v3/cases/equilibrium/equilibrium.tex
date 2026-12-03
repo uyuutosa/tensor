@@ -2,6 +2,8 @@
 \usepackage{graphicx}
 \usepackage{amsmath}
 \begin{document}
+Indices renamed into each other are of one kind: $p,r\in\mathrm{radial}$; $q,z\in\mathrm{vertical}$; $c,d,f\in\mathrm{coils}$.
+
 \section*{A free-boundary tokamak equilibrium, written as tensor equations}
 The poloidal flux $\psi$ solves the Grad--Shafranov equation. We write it with its Green's function: the flux at a grid point $(r,z)$ is the sum over the plasma current in the grid cells $(p,q)$ and over the poloidal-field coils $c$. The grid is the Chebyshev grid $R_{r}\leftarrow\text{grid\_r.csv}$, $Z_{z}\leftarrow\text{grid\_z.csv}$; the same nodes as sources are $\rho_{p}\leftarrow\text{grid\_r.csv}$, $\eta_{q}\leftarrow\text{grid\_z.csv}$, with quadrature weights $w_{p}\leftarrow\text{weight\_r.csv}$, $v_{q}\leftarrow\text{weight\_z.csv}$. A variable written under other indices, as $R_{p}$, is the same values along other axes. The coils sit at $\mathrm{Rc}_{c}\leftarrow\text{coil\_r.csv}$, $\mathrm{Zc}_{c}\leftarrow\text{coil\_z.csv}$.
 

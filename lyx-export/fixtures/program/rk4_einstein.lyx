@@ -80,6 +80,14 @@
 \begin_body
 
 \begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $j,l\in\mathrm{state}$
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Standard
 The oscillator of runge_kutta_oscillator.lyx, written with index heights: a
  state 
 \begin_inset Formula $x^{l}\leftarrow\text{x0.csv}$

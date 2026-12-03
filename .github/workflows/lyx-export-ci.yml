@@ -137,6 +137,43 @@ jobs:
           grep -q "keeps each index's height" "$RUNNER_TEMP/lowered.err"
           echo "OK: index heights run and match the lower-index document"
 
+      - name: Refuse a rename between indices of different kinds
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rename_kinds.lyx writes X twice under two feature indices (a Gram
+          # matrix) and says they are of one kind (f,g \in features). Three
+          # features and three classes: a typo of f as c changes no extent.
+          d=lyx-export/fixtures/program
+          python3 lyx-export/lyx_to_tex.py $d/rename_kinds.lyx --program --output "$RUNNER_TEMP/kinds.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/kinds.cpp" -o "$RUNNER_TEMP/kinds"
+          out=$(cd $d && "$RUNNER_TEMP/kinds" "$RUNNER_TEMP/kindsout")
+          echo "$out"
+          grep -qx 'u = 49' <<<"$out"
+          grep -qx 't = 261' <<<"$out"
+          # The typo X_{s,c} for X_{s,f} is refused at its line ...
+          sed 's/X_{s,f}W_{f,c}/X_{s,c}W_{f,c}/' $d/rename_kinds.lyx > $d/typo.lyx
+          grep -q 'X_{s,c}W' $d/typo.lyx
+          if python3 lyx-export/lyx_to_tex.py $d/typo.lyx --program --output "$RUNNER_TEMP/typo.cpp" 2> "$RUNNER_TEMP/typo.err"; then
+            echo "expected the typo to be refused"; exit 1
+          fi
+          grep -q "no statement says 'f' and 'c' are of one kind" "$RUNNER_TEMP/typo.err"
+          # ... while renaming by position without kinds (the old behaviour)
+          # runs it silently and gives a wrong u.
+          python3 lyx-export/lyx_to_tex.py $d/typo.lyx --program --implicit-renames --output "$RUNNER_TEMP/typo.cpp"
+          g++ -std=c++20 -O1 -Iinclude "$RUNNER_TEMP/typo.cpp" -o "$RUNNER_TEMP/typo"
+          out=$(cd $d && "$RUNNER_TEMP/typo" "$RUNNER_TEMP/typoout")
+          grep -qx 'u = 53' <<<"$out"
+          # Without the kind statement, the Gram matrix's rename is refused too.
+          sed 's/\$f,g\\in\\mathrm{features}\$/$f$/' $d/rename_kinds.lyx > $d/nokind.lyx
+          ! grep -q 'mathrm{features}' $d/nokind.lyx
+          if python3 lyx-export/lyx_to_tex.py $d/nokind.lyx --program --output "$RUNNER_TEMP/nokind.cpp" 2> "$RUNNER_TEMP/nokind.err"; then
+            echo "expected the undeclared rename to be refused"; exit 1
+          fi
+          grep -q "no statement says 'f' and 'g' are of one kind" "$RUNNER_TEMP/nokind.err"
+          rm $d/typo.lyx $d/nokind.lyx
+          echo "OK: renames are checked against the declared kinds"
+
       - name: Run an independent index in parts (\forall n)
         shell: bash
         run: |

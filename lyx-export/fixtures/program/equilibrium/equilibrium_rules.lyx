@@ -3,7 +3,7 @@
 \begin_document
 \begin_header
 \save_transient_properties true
-\origin /home/yu/proj/tensor-lyx-demo/equilibrium/
+\origin unavailable
 \textclass article
 \begin_preamble
 
@@ -82,6 +82,22 @@
 
 \begin_layout Section*
 A free-boundary tokamak equilibrium, written as tensor equations (with operation rules)
+\end_layout
+
+\begin_layout Standard
+Indices renamed into each other are of one kind: 
+\begin_inset Formula $p,r\in\mathrm{radial}$
+\end_inset
+
+; 
+\begin_inset Formula $q,z\in\mathrm{vertical}$
+\end_inset
+
+; 
+\begin_inset Formula $c,d\in\mathrm{coils}$
+\end_inset
+
+.
 \end_layout
 
 \begin_layout Standard
