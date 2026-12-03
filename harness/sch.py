@@ -242,7 +242,7 @@ def cmd_edit(args):
 
 
 # ---------------------------------------------------------------- run
-SCALAR_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*) = (-?[0-9.]+(?:[eE][+-]?\d+)?|-?inf|nan)$")
+SCALAR_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*) = (-?[0-9.]+(?:[eE][+-]?\d+)?|-?inf|-?nan)$")
 
 
 def cmd_run(args):
@@ -300,6 +300,8 @@ def cmd_run(args):
                 (Path(args.out) / name).write_text(text)
         res["files"] = sorted(files)
         res["file_stats"] = {name: _stats(text) for name, text in files.items()}
+        # The values themselves of small files, for oracles that compare point by point.
+        res["file_values"] = {name: v for name, text in files.items() if len(v := _values(text)) <= 256}
         if r.returncode:
             msg = (r.stderr.strip() or r.stdout.strip())[-400:]
             m = re.search(re.escape(p.name) + r":(\d+): (.*)", msg)
@@ -312,7 +314,7 @@ def cmd_run(args):
         out(res)
 
 
-def _stats(text):
+def _values(text):
     vals = []
     for ln in text.splitlines():
         if ln.startswith("#"):
@@ -322,6 +324,11 @@ def _stats(text):
                 vals.append(float(x))
             except ValueError:
                 pass
+    return vals
+
+
+def _stats(text):
+    vals = _values(text)
     if not vals:
         return {"n": 0}
     return {"n": len(vals), "min": min(vals), "max": max(vals), "max_abs": max(abs(v) for v in vals)}
@@ -341,6 +348,16 @@ def cmd_verify(args):
         checks.append({"check": name, "expected": want, "got": got, "rtol": rtol, "atol": atol, "passed": ok})
     for name, spec in oracle.get("files", {}).items():
         st = run.get("file_stats", {}).get(name)
+        if "values" in spec:
+            got = run.get("file_values", {}).get(name)
+            want, rtol, atol = spec["values"], spec.get("rtol", 0.0), spec.get("atol", 0.0)
+            worst = None
+            if got is not None and len(got) == len(want):
+                worst = max(abs(g - w) / (atol + rtol * abs(w)) for g, w in zip(got, want))
+            checks.append({"check": f"{name}:values", "expected": f"{len(want)} values within atol {atol} + rtol {rtol}",
+                           "got": None if worst is None else f"worst {worst:.3g} of the tolerance",
+                           "passed": worst is not None and worst <= 1.0})
+            spec = {k: v for k, v in spec.items() if k not in ("values", "rtol", "atol")}
         for key, bound in spec.items():
             stat, op = key.rsplit("_", 1)  # e.g. max_abs_le, min_ge
             got = None if st is None else st.get(stat)
