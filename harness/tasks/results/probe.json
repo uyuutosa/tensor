@@ -1,12 +1,16 @@
 {
  "ok": true,
- "tasks": 21,
+ "tasks": 25,
  "summary": {
   "translate": [
    "softmax-index",
    "rename-typo",
    "einstein-height",
-   "equilibrium-kind"
+   "equilibrium-kind",
+   "rk4-transpose",
+   "einstein-transpose",
+   "equilibrium-swap",
+   "ricci-slot"
   ],
   "oracle": [
    "softmax-sign",
@@ -437,6 +441,66 @@
    ],
    "result_differs_from_base": true,
    "located": null
+  },
+  {
+   "task": "rk4-transpose",
+   "base": "runge_kutta_oscillator",
+   "category": "order",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.001,
+   "caught_by": "translate",
+   "code": "RENAME_ORDER",
+   "rule": "document",
+   "at": "f13",
+   "located": true,
+   "implicit_renames": "passes the oracle"
+  },
+  {
+   "task": "einstein-transpose",
+   "base": "rk4_einstein",
+   "category": "order",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.001,
+   "caught_by": "translate",
+   "code": "RENAME_ORDER",
+   "rule": "document",
+   "at": "f12",
+   "located": true,
+   "implicit_renames": "passes the oracle"
+  },
+  {
+   "task": "equilibrium-swap",
+   "base": "equilibrium",
+   "category": "order",
+   "mutated": [
+    "f77"
+   ],
+   "check_seconds": 0.003,
+   "caught_by": "translate",
+   "code": "RENAME_ORDER",
+   "rule": "document",
+   "at": "f77",
+   "located": true,
+   "implicit_renames": "passes the oracle"
+  },
+  {
+   "task": "ricci-slot",
+   "base": "ricci_charged",
+   "category": "order",
+   "mutated": [
+    "f41"
+   ],
+   "check_seconds": 0.003,
+   "caught_by": "translate",
+   "code": "RENAME_ORDER",
+   "rule": "document",
+   "at": "f41",
+   "located": true,
+   "implicit_renames": "passes the oracle"
   }
  ]
 }

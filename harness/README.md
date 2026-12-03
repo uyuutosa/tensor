@@ -111,20 +111,22 @@ when none do). `probe` records, for every task, what catches the error.
 
 ### What catches each error
 
-The set has 21 tasks on 7 documents. `probe` on 2026-12-04
+The set has 25 tasks on 7 documents. `probe` on 2026-12-04
 ([`tasks/results/probe.json`](tasks/results/probe.json)):
 
 | Caught by | Tasks | Kinds of error |
 | --- | --- | --- |
-| the translator, before compiling | 4 | an index of another kind (3), an index of the wrong height (1) |
+| the translator, before compiling | 8 | the declared indices in another order (4), an index of another kind (3), an index of the wrong height (1) |
 | the compiler (`-fsyntax-only`) | 3 | an index missing on one side (C3, 2), a subscript that does not match the variable (C6, 1) |
 | the oracle only | 14 | signs (6), numerals and loop counts (4), a dropped factor or term (2), a dropped or misplaced sum (2) |
 | nothing | 0 | |
 
-All seven errors caught before running were reported at the formula that holds
-them. Of the four the translator refuses, the old unchecked renames
-(`--implicit-renames`) compile two that then fail at run time, one that runs
-and fails the oracle, and one that does not compile.
+All eleven errors caught before running were reported at the formula that
+holds them. With the old unchecked renames (`--implicit-renames`), the four
+uses of an index of another kind or height compile two that then fail at run
+time, one that runs and fails the oracle, and one that does not compile; the
+four uses in another order run and pass the oracle, because the old reading
+matched them by name and computed the base document's result.
 
 A sum over the wrong index can pass the type: `\sum_{n}\exp z_{n,c}` in the
 denominator of a softmax over classes is well-formed, and only the oracle
@@ -132,17 +134,16 @@ finds it.
 
 ### Not repair tasks
 
-`tasks.json` also lists, under `excluded`, five edits that change no result:
+`tasks.json` also lists, under `excluded`, an edit that changes no result: in
+the Ricci document the derivative of the contracted Christoffel symbol is below
+5e-11 (det g = −1 in Kerr–Schild coordinates), so its sign cannot be seen in any
+result.
 
-- **Indices in another order.** With `A_{l,j}` declared, the program reads
-  `A_{j,l}` as `A` itself: a use with the declared indices in another order is
-  matched by name, not renamed by position. Four edits of this form computed
-  exactly what their base documents compute. Read as ordinary notation, each
-  would be a transpose; the program and a reader disagree, and no check
-  reports it.
-- **A term that vanishes for the input.** In the Ricci document the derivative
-  of the contracted Christoffel symbol is below 5e-11 (det g = −1 in
-  Kerr–Schild coordinates), so its sign cannot be seen in any result.
+The four `order` tasks were first excluded for the same reason. With `A_{l,j}`
+declared, the translator read `A_{j,l}` as `A` itself (matched by name), so each
+computed what its base document computes, while a reader would see a transpose.
+Since 2026-12-04 the translator refuses such a use (`RENAME_ORDER`), and they
+are tasks: the program and a reader no longer disagree without a message.
 
 ## Not yet
 

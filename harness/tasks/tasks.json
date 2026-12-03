@@ -288,45 +288,57 @@
     }
    ],
    "note": "the product of Christoffel symbols has the wrong sign"
-  }
- ],
- "excluded": [
+  },
   {
    "id": "rk4-transpose",
    "base": "runge_kutta_oscillator",
-   "edit": {
-    "id": "f13",
-    "body": "K_{s,l}\\leftarrow\\sum_{j}A_{j,l}Z_{j}"
-   },
-   "why": "It writes a variable with its declared indices in another order. The translator matches such a use by index name, not by position, so the program computes exactly what the base document computes (the probe of 2026-12-04 found the results identical). It is not an error of the program and cannot be a repair task. Read as ordinary notation, though, it would be a transpose: the program and a reader disagree, and no check reports it."
+   "category": "order",
+   "edits": [
+    {
+     "id": "f13",
+     "body": "K_{s,l}\\leftarrow\\sum_{j}A_{j,l}Z_{j}"
+    }
+   ],
+   "note": "A written with its indices swapped (meant as a transpose)"
   },
   {
    "id": "einstein-transpose",
    "base": "rk4_einstein",
-   "edit": {
-    "id": "f12",
-    "body": "K_{s}{}^{l}\\leftarrow A_{j}{}^{l}Y^{j}"
-   },
-   "why": "It writes a variable with its declared indices in another order. The translator matches such a use by index name, not by position, so the program computes exactly what the base document computes (the probe of 2026-12-04 found the results identical). It is not an error of the program and cannot be a repair task. Read as ordinary notation, though, it would be a transpose: the program and a reader disagree, and no check reports it."
+   "category": "order",
+   "edits": [
+    {
+     "id": "f12",
+     "body": "K_{s}{}^{l}\\leftarrow A_{j}{}^{l}Y^{j}"
+    }
+   ],
+   "note": "A written with its indices swapped (meant as a transpose)"
   },
   {
    "id": "equilibrium-swap",
    "base": "equilibrium",
-   "edit": {
-    "id": "f77",
-    "body": "M_{e,c}=\\sum_{r,z}L_{e,z,r}H_{r,z,c}"
-   },
-   "why": "It writes a variable with its declared indices in another order. The translator matches such a use by index name, not by position, so the program computes exactly what the base document computes (the probe of 2026-12-04 found the results identical). It is not an error of the program and cannot be a repair task. Read as ordinary notation, though, it would be a transpose: the program and a reader disagree, and no check reports it."
+   "category": "order",
+   "edits": [
+    {
+     "id": "f77",
+     "body": "M_{e,c}=\\sum_{r,z}L_{e,z,r}H_{r,z,c}"
+    }
+   ],
+   "note": "the grid indices of L are swapped"
   },
   {
    "id": "ricci-slot",
    "base": "ricci_charged",
-   "edit": {
-    "id": "f41",
-    "body": "\\Gamma_{n,o,k,i,j}=\\sum_{l}\\mathrm{gi}_{n,o,k,l}\\Omega_{n,o,i,l,j}"
-   },
-   "why": "It writes a variable with its declared indices in another order. The translator matches such a use by index name, not by position, so the program computes exactly what the base document computes (the probe of 2026-12-04 found the results identical). It is not an error of the program and cannot be a repair task. Read as ordinary notation, though, it would be a transpose: the program and a reader disagree, and no check reports it."
-  },
+   "category": "order",
+   "edits": [
+    {
+     "id": "f41",
+     "body": "\\Gamma_{n,o,k,i,j}=\\sum_{l}\\mathrm{gi}_{n,o,k,l}\\Omega_{n,o,i,l,j}"
+    }
+   ],
+   "note": "two slots of Omega are swapped"
+  }
+ ],
+ "excluded": [
   {
    "id": "ricci-sign-rb",
    "base": "ricci_charged",

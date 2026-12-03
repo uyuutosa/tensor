@@ -217,6 +217,10 @@ jobs:
             --body 'W_{f,c}\leftarrow W_{f,c}-\frac{\eta}{N}\sum_{n}X_{n,f}\left(p_{n,c}-Y_{n,c}\right)' --out "$w/fixed.lyx" > /dev/null
           $t grade softmax-sign "$w/fixed.lyx" | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['passed'] and r['restores_base'], r"
           $t probe --only rename-typo gram-free-index softmax-sign | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['translate', 'compile', 'oracle'], r['summary']"
+          # The declared indices in another order are refused at the formula
+          # (matched by name they would be A itself, read as notation a transpose).
+          python3 harness/sch.py check "$RUNNER_TEMP/tasks/rk4-transpose/runge_kutta_oscillator.lyx" \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); d=r['diagnostics'][0]; assert not r['ok'] and (d['code'], d['id']) == ('RENAME_ORDER', 'f13'), r"
           test -z "$(git status --porcelain -- lyx-export/fixtures paper)"
           echo "OK: the tasks build, grade and probe"
 
