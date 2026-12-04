@@ -1,0 +1,436 @@
+{
+ "date": "2026-12-04",
+ "tasks": [
+  "rk4-update-in-stage",
+  "einstein-update-in-stage",
+  "equilibrium-agm-doubling",
+  "equilibrium-newton-step",
+  "equilibrium-picard-update"
+ ],
+ "document": {
+  "ok": true,
+  "form": "document",
+  "contract": false,
+  "tasks": 5,
+  "summary": {
+   "oracle": [
+    "rk4-update-in-stage",
+    "einstein-update-in-stage",
+    "equilibrium-agm-doubling",
+    "equilibrium-newton-step",
+    "equilibrium-picard-update"
+   ]
+  },
+  "rows": [
+   {
+    "task": "rk4-update-in-stage",
+    "base": "runge_kutta_oscillator",
+    "category": "placement",
+    "mutated": [
+     "f14"
+    ],
+    "check_seconds": 0.837,
+    "run_seconds": 0.002,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "trajectory.csv:min_ge",
+      "expected": -0.8415,
+      "got": -1.541691319
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "einstein-update-in-stage",
+    "base": "rk4_einstein",
+    "category": "placement",
+    "mutated": [
+     "f13"
+    ],
+    "check_seconds": 0.818,
+    "run_seconds": 0.001,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "r",
+      "expected": 1,
+      "got": 2.7514
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-agm-doubling",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f46"
+    ],
+    "check_seconds": 1.526,
+    "run_seconds": 0.021,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.503462
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.221497
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-newton-step",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f93"
+    ],
+    "check_seconds": 1.496,
+    "run_seconds": 0.022,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.906306
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.544973
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-picard-update",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f110"
+    ],
+    "check_seconds": 1.535,
+    "run_seconds": 0.021,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.57418
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": -0.0328142
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   }
+  ]
+ },
+ "xarray": {
+  "ok": true,
+  "form": "xarray",
+  "contract": false,
+  "tasks": 5,
+  "summary": {
+   "oracle": [
+    "rk4-update-in-stage",
+    "einstein-update-in-stage",
+    "equilibrium-agm-doubling",
+    "equilibrium-newton-step",
+    "equilibrium-picard-update"
+   ]
+  },
+  "rows": [
+   {
+    "task": "rk4-update-in-stage",
+    "base": "runge_kutta_oscillator",
+    "category": "placement",
+    "mutated": [
+     "f14"
+    ],
+    "check_seconds": 0.0,
+    "run_seconds": 0.38,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "trajectory.csv:min_ge",
+      "expected": -0.8415,
+      "got": -1.541691319
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "einstein-update-in-stage",
+    "base": "rk4_einstein",
+    "category": "placement",
+    "mutated": [
+     "f13"
+    ],
+    "check_seconds": 0.0,
+    "run_seconds": 0.31,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "r",
+      "expected": 1,
+      "got": 2.7514
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-agm-doubling",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f46"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.514,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.503462
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.221497
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-newton-step",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f93"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.461,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.906306
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.544973
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-picard-update",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f110"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.463,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.57418
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": -0.0328142
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   }
+  ]
+ },
+ "xarray_contract": {
+  "ok": true,
+  "form": "xarray",
+  "contract": true,
+  "tasks": 5,
+  "summary": {
+   "oracle": [
+    "rk4-update-in-stage",
+    "einstein-update-in-stage",
+    "equilibrium-agm-doubling",
+    "equilibrium-newton-step",
+    "equilibrium-picard-update"
+   ]
+  },
+  "rows": [
+   {
+    "task": "rk4-update-in-stage",
+    "base": "runge_kutta_oscillator",
+    "category": "placement",
+    "mutated": [
+     "f14"
+    ],
+    "check_seconds": 0.351,
+    "run_seconds": 0.354,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "trajectory.csv:min_ge",
+      "expected": -0.8415,
+      "got": -1.541691319
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "einstein-update-in-stage",
+    "base": "rk4_einstein",
+    "category": "placement",
+    "mutated": [
+     "f13"
+    ],
+    "check_seconds": 0.382,
+    "run_seconds": 0.396,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "c",
+      "expected": 0.540303,
+      "got": -1.39203
+     },
+     {
+      "check": "r",
+      "expected": 1,
+      "got": 2.7514
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-agm-doubling",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f46"
+    ],
+    "check_seconds": 0.561,
+    "run_seconds": 0.526,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.503462
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.221497
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-newton-step",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f93"
+    ],
+    "check_seconds": 0.481,
+    "run_seconds": 0.495,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.906306
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.544973
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-picard-update",
+    "base": "equilibrium",
+    "category": "placement",
+    "mutated": [
+     "f110"
+    ],
+    "check_seconds": 0.482,
+    "run_seconds": 0.464,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.57418
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": -0.0328142
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   }
+  ]
+ }
+}

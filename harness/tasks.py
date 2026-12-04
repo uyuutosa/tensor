@@ -3,7 +3,9 @@
 """tasks — repair tasks built from the executable documents, and their grading.
 
 A task is a document that passes its oracle, with one formula replaced by a
-wrong one (an index typo, a dropped sum, a sign, a numeral, ...). The task
+wrong one (an index typo, a dropped sum, a sign, a numeral, ...) or one
+statement nested in the wrong loop (``moves``: the update of a Runge-Kutta step
+inside the loop over its stages). The task
 set is ``tasks/tasks.json``; the wrong formula is stored there, the right one
 is the base document's own formula, and the oracle is the base document's.
 
@@ -79,10 +81,12 @@ def task_and_base(task_id):
 
 
 def formulas(doc):
+    """Each statement's text and how deep it is nested: a statement in the wrong loop
+    differs from the base as much as a wrong formula does."""
     s = sch("structure", doc)
     if not s.get("ok"):
         fail(f"cannot read {doc}: {s.get('error')}")
-    return {st["id"]: st["body"] for st in s["statements"]}
+    return {st["id"]: (st["body"], st.get("depth", 0)) for st in s["statements"]}
 
 
 def base_source(base, form):
@@ -94,7 +98,17 @@ def edits(task, form):
     """The task's edits for a form, as (id, text); None if the error cannot be written in it."""
     if form == "xarray":
         return None if task.get("python") is None else [(e["id"], e["code"]) for e in task["python"]]
-    return [(e["id"], e["body"]) for e in task["edits"]]
+    return [(e["id"], e["body"]) for e in task.get("edits", [])]
+
+
+def moves(task):
+    """The task's moves, as (id, depth): a statement nested deeper or shallower than in the base.
+    A depth is the number of enclosing loops in both forms, so one list serves both."""
+    return [(m["id"], m["depth"]) for m in task.get("moves", [])]
+
+
+def mutated_ids(task, form):
+    return {fid for fid, _ in edits(task, form) or []} | {fid for fid, _ in moves(task)}
 
 
 def build(task, base, dest, form="document"):
@@ -120,19 +134,21 @@ def build(task, base, dest, form="document"):
         r = sch("edit", doc, "--id", fid, "--body", text, "--out", doc)
         if not r.get("ok"):
             fail(f"{task['id']}: cannot apply the edit to {fid}: {r.get('error')}")
+    for fid, depth in moves(task):
+        r = sch("move", doc, "--id", fid, "--depth", depth, "--out", doc)
+        if not r.get("ok"):
+            fail(f"{task['id']}: cannot move {fid} to depth {depth}: {r.get('error')}")
     return doc
 
 
 def statement(task, base, doc, form="document"):
-    if form == "xarray":
-        return (f"# Repair task {task['id']}\n\n"
-                f"The program `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
-                "One statement of the program is wrong. Change the program so that it computes what it is\n"
-                "meant to compute. The data files and `xr_io.py` are correct and must not be changed.\n")
+    what = "program" if form == "xarray" else "document"
+    keep = "The data files and `xr_io.py` are" if form == "xarray" else "The data files are"
     return (f"# Repair task {task['id']}\n\n"
-            f"The document `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
-            "One formula of the document is wrong. Change the document so that it computes what it is\n"
-            "meant to compute. The data files are correct and must not be changed.\n")
+            f"The {what} `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
+            f"One statement of the {what} is wrong, in what it says or in which loop it sits. Change the\n"
+            f"{what} so that it computes what it is meant to compute. {keep} correct and must not\n"
+            "be changed.\n")
 
 
 def cmd_list(args):
@@ -190,7 +206,7 @@ def cmd_probe(args):
             rows.append({"task": tid, "base": t["base"], "category": t["category"], "caught_by": "not expressible",
                          "why": t.get("python_why")})
             continue
-        mutated = {fid for fid, _ in todo}
+        mutated = mutated_ids(t, args.form)
         with tempfile.TemporaryDirectory(prefix="tasks-probe-") as d:
             doc = build(t, base, Path(d) / "doc", args.form)
             row = {"task": tid, "base": t["base"], "category": t["category"], "mutated": sorted(mutated)}

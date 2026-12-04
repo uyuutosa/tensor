@@ -489,6 +489,76 @@
      "code": "Gamma = (gi * Omega.transpose(\"n\", \"o\", \"i\", \"l\", \"j\")).sum(\"l\")"
     }
    ]
+  },
+  {
+   "id": "rk4-update-in-stage",
+   "base": "runge_kutta_oscillator",
+   "category": "placement",
+   "edits": [],
+   "moves": [
+    {
+     "id": "f14",
+     "depth": 2
+    }
+   ],
+   "note": "the update of x is nested in the loop over the four stages instead of after it (the error made three times while writing the geodesic paper)",
+   "python": []
+  },
+  {
+   "id": "einstein-update-in-stage",
+   "base": "rk4_einstein",
+   "category": "placement",
+   "edits": [],
+   "moves": [
+    {
+     "id": "f13",
+     "depth": 2
+    }
+   ],
+   "note": "the update of x is nested in the loop over the four stages instead of after it",
+   "python": []
+  },
+  {
+   "id": "equilibrium-agm-doubling",
+   "base": "equilibrium",
+   "category": "placement",
+   "edits": [],
+   "moves": [
+    {
+     "id": "f46",
+     "depth": 0
+    }
+   ],
+   "note": "the doubling of the weight sigma is moved after the arithmetic-geometric-mean loop instead of inside it",
+   "python": []
+  },
+  {
+   "id": "equilibrium-newton-step",
+   "base": "equilibrium",
+   "category": "placement",
+   "edits": [],
+   "moves": [
+    {
+     "id": "f93",
+     "depth": 0
+    }
+   ],
+   "note": "the Newton-Schulz update of the inverse is moved after its loop, so it is taken once",
+   "python": []
+  },
+  {
+   "id": "equilibrium-picard-update",
+   "base": "equilibrium",
+   "category": "placement",
+   "edits": [],
+   "moves": [
+    {
+     "id": "f110",
+     "depth": 0
+    }
+   ],
+   "note": "the update of the plasma current is moved after the Picard loop, so the loop repeats one step",
+   "python": []
   }
  ],
  "excluded": [

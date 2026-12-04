@@ -14,10 +14,11 @@ The conditions of the first pilot (the plan's B, C, E, F):
     F  E and the task's oracle during the search
 
 The model works only through tools that answer in JSON (read a file, the
-statements, replace one statement, check, run, and in C and F verify against the
-oracle); it has no shell. The oracle file and the right formula are never in its
-directory. When it submits, or runs out of turns, the candidate is graded by
-``tasks.py grade`` with the same oracle in every condition.
+statements, replace one statement, nest one deeper or shallower, check, run,
+and in C and F verify against the oracle); it has no shell. The oracle file and
+the right formula are never in its directory. When it submits, or runs out of
+turns, the candidate is graded by ``tasks.py grade`` with the same oracle in every
+condition.
 
 ``--model replay:FILE`` replays the tool calls listed in FILE (a JSON list of
 ``{"name": ..., "input": {...}}``) instead of calling a model, to check the loop
@@ -78,12 +79,18 @@ def tool_specs(cond):
                                              "TASK.md, a data file).",
          "input_schema": {**obj, "properties": {"path": {"type": "string"}}, "required": ["path"]}},
         {"name": "statements", "description": "The statements of the document or program, each with its id "
-                                              "(f1, f2, ...), line and text.",
+                                              "(f1, f2, ...), line, depth (how many loops enclose it) and text.",
          "input_schema": {**obj, "properties": {}, "required": []}},
         {"name": "edit", "description": "Replace the statement with this id by new text (one line of LaTeX for a "
                                         "document, one line of Python for a program). The id stays the same.",
          "input_schema": {**obj, "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
                           "required": ["id", "text"]}},
+        {"name": "move", "description": "Nest the statement with this id deeper or shallower: depth 0 is the top "
+                                        "level, each enclosing loop adds 1. Its text and its place in the order stay "
+                                        "the same. A loop's body ends at the first statement that is not deeper "
+                                        "than the loop.",
+         "input_schema": {**obj, "properties": {"id": {"type": "string"}, "depth": {"type": "integer"}},
+                          "required": ["id", "depth"]}},
         {"name": "check", "description": CHECK_DOC[cond_key(cond)],
          "input_schema": {**obj, "properties": {}, "required": []}},
         {"name": "run", "description": "Run the document or program and report printed scalars, result files "
@@ -134,9 +141,11 @@ class Work:
         if name == "statements":
             s = call(SCH, "structure", self.doc)
             return {"ok": s.get("ok", False), "statements": [
-                {k: st[k] for k in ("id", "line", "body") if k in st} for st in s.get("statements", [])]}
+                {k: st[k] for k in ("id", "line", "depth", "body") if k in st} for st in s.get("statements", [])]}
         if name == "edit":
             return call(SCH, "edit", self.doc, "--id", inp["id"], "--body", inp["text"], "--out", self.doc)
+        if name == "move":
+            return call(SCH, "move", self.doc, "--id", inp["id"], "--depth", inp["depth"], "--out", self.doc)
         if name == "check":
             if self.cond["contract"]:
                 return call(SCH, "check", self.doc, "--contract", "--timeout", self.timeout)
