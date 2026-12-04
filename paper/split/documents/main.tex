@@ -209,9 +209,11 @@ $p$; after $M_{e,c} = \ldots$, $M_{e,d}$ is $M$ with its second axis called
 $d$. The generator inserts the rename (\code{tex::program::relabel}) before
 the statement, so the equation that reaches the compiler sees two variables
 and C7 still holds. Writing the declared indices in another order
-($M_{c,e}$) names the same axes, as everywhere in the notation; it is not a
-transpose. A use with a different number of indices is an error, and so is
-a rename that changes an index's height (\Cref{sec:more}).
+($M_{c,e}$ after $M_{e,c}$) is an error: matched by name it would be $M$
+itself, while a reader sees a transpose, so the generator asks for the
+declared order, or for a transpose to be given its own indices
+($B_{c,e} = M_{e,c}$). A use with a different number of indices is an error,
+and so is a rename that changes an index's height (\Cref{sec:more}).
 
 \paragraph{The hole.}
 A rename by position cannot tell a renamed axis from a typo. Consider a
@@ -398,7 +400,8 @@ Runge--Kutta stage loop instead of after it; every equation was
 index-correct, the document compiled and ran, and the error was found only
 by an exactly conserved quantity that the paper also computes. Numerals are
 not checked either: a literal keeps six decimals, so $\pi$ written as
-$3.141593$ shows up in the sixth digit of an elliptic integral. Both are
+$3.141593$ shows up in the sixth digit of an elliptic integral. (A seventh
+nonzero decimal is refused rather than dropped.) Both are
 reported with the case studies~\cite{sato2026cases}; they are the reason
 each of those papers carries an independent check of its result.
 
