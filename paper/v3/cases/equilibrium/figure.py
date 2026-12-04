@@ -25,7 +25,7 @@ if pb is not None:
     ax.contour(RR, ZZ, psi, [pb], colors="#ff6a4d", linewidths=1.6)
 for (rc, zc, j) in zip(cr, cz, J):
     ax.add_patch(plt.Rectangle((rc - 0.09, zc - 0.09), 0.18, 0.18, color="#9aa7ff"))
-    ax.text(rc, zc + 0.16, f"{j / 0.0833333:+.2f}", color="#c8ccd4", ha="center", fontsize=8)
+    ax.text(rc, zc + 0.16, f"{j / 0.083333:+.2f}", color="#c8ccd4", ha="center", fontsize=8)
 ax.set_xlim(0.9, 5.4); ax.set_ylim(-2.4, 2.4); ax.set_aspect("equal")
 ax.set_xlabel("R [m]", color="#c8ccd4"); ax.set_ylabel("Z [m]", color="#c8ccd4")
 ax.tick_params(colors="#8a90a0")

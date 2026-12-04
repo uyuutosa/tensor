@@ -57,7 +57,7 @@ K = X @ M.T                                                       # (c, e)
 Um = ((Z[None, :] > -0.8) & (Z[None, :] < 1.0) & (R[:, None] > 1.8) & (R[:, None] < 4.2)).astype(float)
 ZX = zeta[3]
 I = np.zeros((len(R), len(Z)))
-I[np.abs(R - 3).argmin(), np.abs(Z).argmin()] = 0.0833333
+I[np.abs(R - 3).argmin(), np.abs(Z).argmin()] = 0.083333
 for t in range(T):
     pp = np.einsum("rzpq,pq->rz", G, I)
     b = -np.einsum("erz,rz->e", Lc, pp)
@@ -69,7 +69,7 @@ for t in range(T):
     q = Um * (ph_ >= 0) * (ph_ < 1) * (Z[None, :] > ZX) * (1 - ph_)
     f = (0.3 * R[:, None] / 3 + 0.7 * 3 / R[:, None]) * q * np.sqrt(q)
     e = w[:, None] * v[None, :] * f
-    I = 0.7 * I + 0.3 * 0.0833333 * e / e.sum()
+    I = 0.7 * I + 0.3 * 0.083333 * e / e.sum()
 print("J =", np.round(J, 6))
 print("psi_axis =", pa, " psi_boundary =", pb)
 np.save("ref_psi.npy", psi); np.save("ref_I.npy", I)

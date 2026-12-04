@@ -273,6 +273,11 @@ static_assert(tensor::tex::ct::analyze(R"(q_{a} = A^{a}_{a} z_{a})").error ==
               tensor::tex::ct::Error::IndexOverused);
 static_assert(tensor::tex::ct::analyze(R"(q = \sum_{a} x^{a} y_{a})").error ==   // summed twice
               tensor::tex::ct::Error::SumIndexNotInBody);
+// Numbers keep six decimal places; a nonzero digit beyond them is an error, not dropped.
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.083333 x_{i})").ok());
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.0833330 x_{i})").ok());                // a trailing zero
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.0833333 x_{i})").error ==
+              tensor::tex::ct::Error::NumberTooPrecise);
 static_assert(tensor::tex::ct::analyze(R"(v_{a} = A^{a}_{b} x^{b})").error ==    // height is part of the name
               tensor::tex::ct::Error::LhsRhsMismatch);
 static_assert(tensor::tex::ct::analyze(R"(y = x^{2})").error == tensor::tex::ct::Error::Syntax);  // not a power
