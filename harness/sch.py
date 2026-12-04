@@ -9,6 +9,7 @@ each with structured JSON output instead of compiler text:
     sch.py structure DOC                     statements with stable ids, kinds of index
     sch.py check DOC                         translate + compile; structured diagnostics
     sch.py edit DOC --id f12 --body '...'    replace one formula, write a new document
+    sch.py move DOC --id f14 --depth 2       nest one statement deeper or shallower
     sch.py run DOC [--timeout S]             compile, run in a scratch copy; scalars and files
     sch.py verify RUN.json ORACLE.json       compare a run with a fixed oracle
 
@@ -110,7 +111,8 @@ def cmd_structure(args):
     p, lines = read_doc(args.doc)
     if is_program(p):
         out({"ok": True, "doc": p.name, "document": str(program_document(p, lines).relative_to(ROOT)),
-             "statements": [{"id": fid, "line": n, "body": code} for fid, n, code in program_statements(lines)]})
+             "statements": [{"id": fid, "line": n, "depth": program_depth(lines[n - 1]), "body": code}
+                            for fid, n, code in program_statements(lines)]})
     pairs = formulas_with_ids(lines)
     by_line = {f.line_no: fid for fid, f in pairs}
     stmts = classify([f for _, f in pairs])
@@ -256,6 +258,94 @@ def cmd_edit(args):
     dest.write_text("".join(lines2), encoding="utf-8")
     out({"ok": True, "doc": dest.name, "id": args.id, "before": f.body, "after": body,
          "line_shift": len(new) - (end - start)})
+
+
+# ---------------------------------------------------------------- move
+class _Mark(str):
+    """A nesting line written by ``move`` (as opposed to one the document already had)."""
+
+
+def _drop_empty_nesting(lines):
+    """Remove a \\begin_deeper directly followed by \\end_deeper (or the reverse), blank
+    lines between, when ``move`` wrote at least one of the two: the pair holds no
+    paragraph, so it changes nothing. Pairs the document already had are kept."""
+    pair = {"\\begin_deeper": "\\end_deeper", "\\end_deeper": "\\begin_deeper"}
+    changed = True
+    while changed:
+        changed = False
+        marks = [k for k, ln in enumerate(lines) if ln.strip() in pair]
+        for a, b in zip(marks, marks[1:]):
+            if (pair[lines[a].strip()] == lines[b].strip() and all(not ln.strip() for ln in lines[a + 1:b])
+                    and (isinstance(lines[a], _Mark) or isinstance(lines[b], _Mark))):
+                del lines[b], lines[a]
+                changed = True
+                break
+    return [str(ln) for ln in lines]
+
+
+def _layout_around(lines, start, end):
+    """The paragraph holding lines[start:end+1]: (index of its \\begin_layout, its name,
+    index of its \\end_layout)."""
+    b = start
+    while b >= 0 and not lines[b].startswith("\\begin_layout "):
+        b -= 1
+    e = end
+    while e < len(lines) and not lines[e].startswith("\\end_layout"):
+        e += 1
+    if b < 0 or e >= len(lines):
+        fail("the formula is not inside a paragraph")
+    return b, lines[b].split(None, 1)[1].strip(), e
+
+
+def cmd_move(args):
+    """Change how deep a statement is nested, keeping its text and its place in the order.
+
+    In a document the depth is LyX's paragraph depth (each \\begin_deeper adds one); the
+    formula is taken out of its paragraph into a paragraph of its own at the new depth. A
+    loop's body is the deeper statements that follow it, so moving a statement out of a
+    loop also ends the loop there. In a program the depth is the indentation, four spaces
+    a level."""
+    p, lines = read_doc(args.doc)
+    if args.depth < 0:
+        fail("the depth is 0 or more")
+    if is_program(p):
+        rows = {fid: (n, code) for fid, n, code in program_statements(lines)}
+        if args.id not in rows:
+            fail(f"no statement {args.id} in {p.name}")
+        n, code = rows[args.id]
+        old = program_depth(lines[n - 1])
+        lines2 = list(lines)
+        lines2[n - 1] = " " * (4 * args.depth) + lines[n - 1].lstrip(" ")
+        Path(args.out).write_text("".join(lines2), encoding="utf-8")
+        out({"ok": True, "doc": Path(args.out).name, "id": args.id, "before": old, "after": args.depth})
+    pairs = dict(formulas_with_ids(lines))
+    if args.id not in pairs:
+        fail(f"no formula {args.id} (the document has f1..{len(pairs)})")
+    f = pairs[args.id]
+    start = f.line_no - 1
+    end = start
+    while end < len(lines) and not lines[end].startswith(INSET_END):
+        end += 1
+    b, layout, e = _layout_around(lines, start, end)
+    d0, d = f.depth, args.depth
+    before = lines[b + 1:start]
+    after = lines[end + 1:e]
+    down, up = [_Mark("\\end_deeper\n")] * max(d0 - d, 0), [_Mark("\\begin_deeper\n")] * max(d - d0, 0)
+    new = []
+    if any(ln.strip() for ln in before):
+        new += [lines[b], *before, "\\end_layout\n", "\n"]
+    new += down + up + ["\\begin_layout Standard\n", "\n", *lines[start:end + 1], "\n", "\\end_layout\n", "\n"]
+    new += [_Mark("\\begin_deeper\n")] * max(d0 - d, 0) + [_Mark("\\end_deeper\n")] * max(d - d0, 0)
+    if any(ln.strip() for ln in after):
+        new += [lines[b], *after, "\\end_layout\n"]
+    lines2 = _drop_empty_nesting(lines[:b] + new + lines[e + 1:])
+    moved = dict(formulas_with_ids(lines2))
+    others = {k: g.depth for k, g in pairs.items() if k != args.id}
+    if moved.get(args.id) is None or moved[args.id].depth != d or \
+            any(moved[k].depth != v for k, v in others.items()):
+        fail(f"{args.id}: could not move it to depth {d} without moving other statements")
+    Path(args.out).write_text("".join(lines2), encoding="utf-8")
+    out({"ok": True, "doc": Path(args.out).name, "id": args.id, "before": d0, "after": d})
 
 
 # ---------------------------------------------------------------- run
@@ -425,6 +515,11 @@ def program_statements(lines):
     return rows
 
 
+def program_depth(line):
+    """How deep a program line is nested: its indentation, four spaces a level."""
+    return (len(line) - len(line.lstrip(" "))) // 4
+
+
 def program_document(p, lines):
     for ln in lines[:5]:
         m = PY_DOC.match(ln)
@@ -574,6 +669,9 @@ def main():
     c.set_defaults(f=cmd_check)
     e = sub.add_parser("edit"); e.add_argument("doc"); e.add_argument("--id", required=True)
     e.add_argument("--body", required=True); e.add_argument("--out", required=True); e.set_defaults(f=cmd_edit)
+    mv = sub.add_parser("move"); mv.add_argument("doc"); mv.add_argument("--id", required=True)
+    mv.add_argument("--depth", type=int, required=True); mv.add_argument("--out", required=True)
+    mv.set_defaults(f=cmd_move)
     r = sub.add_parser("run"); r.add_argument("doc"); r.add_argument("--timeout", type=float, default=600)
     r.add_argument("--out", help="also copy the result files here"); r.add_argument("--implicit-renames", action="store_true")
     r.add_argument("--contract", action="store_true", help="a Python program: run it under its document's declarations")
