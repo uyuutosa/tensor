@@ -319,7 +319,8 @@ jobs:
           # harness/baseline/ holds the seven documents written as named-axis
           # Python (xarray), one statement per formula. Each must pass the
           # oracle of its document; the same errors made in them are caught
-          # at run time, by the oracle, or not at all.
+          # at run time, by the oracle, or not at all (condition B), or by the
+          # document's declarations checked while they run (condition C).
           "${{ steps.py313.outputs.python-path }}" -m venv "$RUNNER_TEMP/xr"
           "$RUNNER_TEMP/xr/bin/pip" install -q -r harness/requirements-baseline.txt
           export SCH_PYTHON="$RUNNER_TEMP/xr/bin/python"
@@ -327,7 +328,14 @@ jobs:
             python3 harness/sch.py run harness/baseline/$b.py > "$RUNNER_TEMP/xr_$b.json"
             python3 harness/sch.py verify "$RUNNER_TEMP/xr_$b.json" harness/oracles/$b.json \
               | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['passed'], r"
+            # Condition C: the program also keeps its document's declarations.
+            python3 harness/sch.py check --contract harness/baseline/$b.py \
+              | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['ok'], r"
           done
           python3 harness/tasks.py probe --form xarray --only softmax-index rename-typo rk4-transpose einstein-height \
             | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['run', 'oracle', 'nothing', 'not expressible'], r['summary']"
-          echo "OK: the baseline passes its oracles and the probe sorts its errors"
+          # With the declarations checked (condition C), the typo and the dropped
+          # sum are found at the edited statement; the transpose still is not.
+          python3 harness/tasks.py probe --form xarray --contract --only rename-typo softmax-loss-sum rk4-transpose \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [(x['caught_by'], x.get('code'), x.get('at')) for x in r['rows']] == [('contract', 'RENAME_KIND', 'f10'), ('contract', 'AXIS_SET_MISMATCH', 'f12'), ('nothing', None, None)], r['rows']"
+          echo "OK: the baseline passes its oracles and its declarations, and the probe sorts its errors"

@@ -6,8 +6,8 @@ language model calling tools — the operations it needs to inspect, change,
 check, run and verify a document. Every answer is one JSON object, not
 compiler text.
 
-Status: first version (2026-12-03); repair tasks and the xarray baseline added
-2026-12-04. It is the base for comparing how well language models repair
+Status: first version (2026-12-03); repair tasks, the xarray baseline and its
+checks against the documents' declarations added 2026-12-04. It is the base for comparing how well language models repair
 scientific documents with and without index-checked equations. The task set and
 the named-axis Python baseline are built; the model loop is not (see *Not yet*).
 
@@ -36,7 +36,8 @@ python3 harness/sch.py verify    /tmp/run.json harness/oracles/rename_kinds.json
 | `verify RUN.json ORACLE.json` | compare a run with an oracle; `passed` and one entry per check |
 
 `--implicit-renames` (on `check` and `run`) uses the old, unchecked rename by
-position.
+position. `--contract` (on `check` and `run`) applies to the xarray programs
+below.
 
 ## Read a diagnostic
 
@@ -174,38 +175,77 @@ python3 harness/tasks.py make rename-typo --form xarray --out /tmp/xr-task
 python3 harness/tasks.py probe --form xarray --out harness/tasks/results/probe_xarray.json
 ```
 
-`probe` on 2026-12-04, both forms
-([`probe.json`](tasks/results/probe.json),
-[`probe_xarray.json`](tasks/results/probe_xarray.json)):
+### Check the programs against the documents' declarations (condition C)
 
-| Caught by | LyX document | xarray program |
-| --- | --- | --- |
-| before running (translator, compiler) | 11 | 0 |
-| at run time | 0 | 4 (2 at the edited statement) |
-| the oracle only | 14 | 16 |
-| nothing | 0 | 4 |
-| cannot be written | 0 | 1 |
+A document is checked against what it declares; a program can be held to the
+same declarations, but only while it runs. `--contract` runs a program under
+[`baseline/xr_check.py`](baseline/xr_check.py), which takes the declarations
+from the program's document and stops at the first statement that breaks one:
+
+- `AXIS_SET_MISMATCH`: the value a tagged statement assigns has the axes the
+  document gives that statement's target, as a set (xarray matches axes by
+  name, so their order is not part of the value). The indices of enclosing
+  loops (`s` in `K_{s,l}`) are left out.
+- `RENAME_KIND`: `rename` maps an axis only to an index of the same declared
+  kind, as a use of a variable under other indices must in the document.
+
+```bash
+python3 harness/sch.py check --contract harness/baseline/rename_kinds.py
+python3 harness/tasks.py probe --form xarray --contract --out harness/tasks/results/probe_contract.json
+```
+
+```json
+{"stage": "contract", "code": "AXIS_SET_MISMATCH", "rule": "document", "id": "f12", "line": 9,
+ "formula": "S = (X * X).sum(\"s\")", "names": ["g"], "expected": ["f", "g"], "actual": ["f"],
+ "message": "f12: the value has the axes (f); the document declares (f, g)"}
+```
+
+The seven programs pass; every one of their 195 tagged assignments is checked.
+The declarations are read from the document and are not part of the program:
+in the document a solver could change a statement's declared indices, here it
+cannot (no task changes them).
+
+`probe` on 2026-12-04, three ways
+([`probe.json`](tasks/results/probe.json),
+[`probe_xarray.json`](tasks/results/probe_xarray.json),
+[`probe_contract.json`](tasks/results/probe_contract.json)):
+
+| Caught by | LyX document | xarray program | xarray, declarations checked |
+| --- | --- | --- | --- |
+| before running (translator, compiler) | 11 | 0 | 0 |
+| the declarations, while running | – | – | 6 (all at the edited statement) |
+| at run time | 0 | 4 (2 at the edited statement) | 0 |
+| the oracle only | 14 | 16 | 14 |
+| nothing | 0 | 4 | 4 |
+| cannot be written | 0 | 1 | 1 |
 
 The 14 errors only the oracle finds in the documents (signs, numerals, loop
 counts, dropped terms, a sum over the wrong index) are found only by the oracle
-in xarray too. The difference is in the 11 the documents refuse before running:
+in xarray too. The difference is in the 11 the documents refuse before running. Checked
+against the documents' declarations, the programs find six of them at the
+edited statement, but only by running up to it:
 
 | Task | LyX document | xarray program |
 | --- | --- | --- |
-| `softmax-index`, `equilibrium-kind` (an index of another kind) | translator | run time, at the statement (sizes differ) |
-| `gram-free-index` (an index missing on one side) | compiler (C3) | run time, at the next statement (a missing axis) |
-| `rk4-stage-index` (a subscript that does not match) | compiler (C6) | run time, two statements later |
-| `softmax-loss-sum` (a dropped sum) | compiler (C3) | oracle (the loss is a matrix) |
-| `rename-typo` (an index of another kind, equal sizes) | translator | oracle (a wrong value, no error) |
-| four `order` tasks (declared indices in another order) | translator | nothing: xarray matches by name, the result is the base result |
-| `einstein-height` | translator | cannot be written: xarray has no index heights |
+| Task | LyX document | xarray program | declarations checked |
+| --- | --- | --- | --- |
+| `softmax-index`, `equilibrium-kind` (an index of another kind) | translator | run time, at the statement (sizes differ) | `RENAME_KIND` |
+| `gram-free-index` (an index missing on one side) | compiler (C3) | run time, at the next statement (a missing axis) | `AXIS_SET_MISMATCH` |
+| `rk4-stage-index` (a subscript that does not match) | compiler (C6) | run time, two statements later | `AXIS_SET_MISMATCH` |
+| `softmax-loss-sum` (a dropped sum) | compiler (C3) | oracle (the loss is a matrix) | `AXIS_SET_MISMATCH` |
+| `rename-typo` (an index of another kind, equal sizes) | translator | oracle (a wrong value, no error) | `RENAME_KIND` |
+| four `order` tasks (declared indices in another order) | translator | nothing: xarray matches by name, the result is the base result | nothing |
+| `einstein-height` | translator | cannot be written: xarray has no index heights | cannot be written |
 
 What this does not show yet:
 
 - **It is not the model comparison.** The probe says what catches an error
-  injected by hand, not how often a model repairs it. The baseline also lacks
-  the structured diagnostics the documents get (condition C of the plan: the
-  same checks given to Python); a run-time exception is all it reports.
+  injected by hand, not how often a model repairs it. Condition C of the plan
+  also gives the oracle to the solver while it searches; that belongs to the
+  model loop, not to these checks.
+- **The checks are run-time checks.** They find an error when the run reaches
+  its statement; the documents are refused before anything runs. Here every
+  program reaches every statement in under a second.
 - **The errors were translated by the authors of the language.** Each xarray
   error is the same formula written in xarray's idiom (a use under another index
   is a `rename`, so the typo `X_{s,c}` becomes `X.rename(f="c")`). Another
@@ -222,11 +262,10 @@ What this does not show yet:
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **The model loop.** The xarray baseline is built; the loop that gives a model
-  a task, takes its repair and grades it, in both forms, is the next step. The
+- **The model loop.** The xarray baseline and its checks are built; the loop
+  that gives a model a task, takes its repair and grades it, in both forms and
+  under conditions B, C, E and F, is the next step. The
   harness reports compile and run seconds; token counts belong to the loop.
-- **Structured checks for Python (condition C).** The baseline reports what
-  xarray raises; the same checks as structured diagnostics are not built.
 - **Errors in where a statement sits.** A statement inside the wrong loop is a
   likely error, but `edit` replaces a formula's text and cannot move it; no task
   covers it yet.
