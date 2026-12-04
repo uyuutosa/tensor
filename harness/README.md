@@ -327,6 +327,23 @@ when the model submits, stops calling tools, refuses, or reaches `--max-turns`
 (30). Its record (`trial.json`) has the grade, each turn's tool calls with their
 answers, the tokens, an estimated cost, and the seconds.
 
+`--model agent:claude-opus-5-5` runs the same trial through the Claude Agent SDK
+instead of the API, by way of the `claude-sdk` adapter of agentic-fabric
+(`pip install "agentic-fabric[claude-sdk]"`, from its source). The SDK runs the
+tool loop through the Claude Code CLI and uses its sign-in, so no API key is
+needed. The model is offered the harness's tools and nothing else: no built-in
+tools, no settings, CLAUDE.md or hooks from the machine, and no MCP servers but
+the harness's own (`strict_mcp_config`). The tools the model was offered are
+recorded as `tools_offered`, and the trial stops if they are not exactly the
+harness's. Without `strict_mcp_config` the connectors of the signed-in account
+were offered too (the first trial wrote 234,658 tokens to the cache; with it,
+1,694). The cost is the CLI's estimate at API prices.
+
+```bash
+SCH_PYTHON=/path/to/xarray-venv/bin/python /path/to/agent-venv/bin/python \
+    harness/loop.py run rename-typo --condition E --model agent:claude-opus-5-5 --out /tmp/trial-a
+```
+
 A refused request is recorded as a refusal and not answered by another model,
 so that a trial is one model's work; `--fallbacks` lets the API fall back.
 
