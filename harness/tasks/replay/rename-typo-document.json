@@ -1,0 +1,3 @@
+[{"name":"read_file","input":{"path":"TASK.md"}},{"name":"statements","input":{}},{"name":"check","input":{}},
+ {"name":"edit","input":{"id":"f10","text":"Y_{s,c}=\\sum_{f}X_{s,f}W_{f,c}"}},{"name":"check","input":{}},
+ {"name":"verify","input":{}},{"name":"run","input":{}},{"name":"submit","input":{}}]

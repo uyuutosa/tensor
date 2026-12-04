@@ -339,3 +339,16 @@ jobs:
           python3 harness/tasks.py probe --form xarray --contract --only rename-typo softmax-loss-sum rk4-transpose \
             | python3 -c "import json,sys; r=json.load(sys.stdin); assert [(x['caught_by'], x.get('code'), x.get('at')) for x in r['rows']] == [('contract', 'RENAME_KIND', 'f10'), ('contract', 'AXIS_SET_MISMATCH', 'f12'), ('nothing', None, None)], r['rows']"
           echo "OK: the baseline passes its oracles and its declarations, and the probe sorts its errors"
+          # The model loop, driven by replayed tool calls (no model is called):
+          # each condition hands in the repair and is graded the same way, and
+          # a submission without a repair fails.
+          for c in B C E F; do
+            form=document; case $c in B|C) form=xarray;; esac
+            python3 harness/loop.py run rename-typo --condition $c --model replay:harness/tasks/replay/rename-typo-$form.json \
+              --out "$RUNNER_TEMP/loop_$c" \
+              | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['stop'] == 'submitted' and r['passed'] and r['restores_base'], r['grade']"
+          done
+          echo '[{"name": "submit", "input": {}}]' > "$RUNNER_TEMP/submit.json"
+          python3 harness/loop.py run rename-typo --condition E --model "replay:$RUNNER_TEMP/submit.json" --out "$RUNNER_TEMP/loop_none" \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['differs_from_base'] == ['f10'], r"
+          echo "OK: the loop grades a repair in every condition"
