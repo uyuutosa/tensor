@@ -6,9 +6,10 @@ language model calling tools — the operations it needs to inspect, change,
 check, run and verify a document. Every answer is one JSON object, not
 compiler text.
 
-Status: first version (2026-12-03); repair tasks added 2026-12-04. It is the base for comparing how well
-language models repair scientific documents with and without index-checked
-equations; that comparison is not built yet (see *Not yet*), but its task set is.
+Status: first version (2026-12-03); repair tasks and the xarray baseline added
+2026-12-04. It is the base for comparing how well language models repair
+scientific documents with and without index-checked equations. The task set and
+the named-axis Python baseline are built; the model loop is not (see *Not yet*).
 
 ## Run the commands
 
@@ -145,14 +146,87 @@ computed what its base document computes, while a reader would see a transpose.
 Since 2026-12-04 the translator refuses such a use (`RENAME_ORDER`), and they
 are tasks: the program and a reader no longer disagree without a message.
 
+## Compare with named-axis Python (xarray)
+
+The baseline of the comparison is the same computation written the way an
+author would write it with a named-axis library. `baseline/` holds the seven
+documents as xarray programs: one statement per formula, each line tagged with
+the formula's id (`# f8`), a first line `# document: <path>` naming the
+document whose data files it reads, and `xr_io.py` for reading CSV files and
+reporting results as a document does. Each program passes its document's
+oracle. A use of a variable under other indices is a `rename` (by position, as
+in the document); a Kronecker delta is an identity matrix.
+
+`sch.py` takes such a program in place of a document: `structure` lists the
+tagged statements, `check` parses it, `edit --id f8 --body '<python>'` replaces
+one statement, `run` runs it in a scratch directory and reports scalars, files
+and, on an exception, the statement it was raised in. It needs xarray
+(`pip install -r harness/requirements-baseline.txt`, Python 3.12+); set
+`SCH_PYTHON` to that interpreter when `sch.py` itself runs under another.
+
+Each task carries the same error written in xarray (`python` in
+[`tasks/tasks.json`](tasks/tasks.json)), and `tasks.py make|grade|probe` take
+`--form xarray`:
+
+```bash
+export SCH_PYTHON=/path/to/venv/bin/python
+python3 harness/tasks.py make rename-typo --form xarray --out /tmp/xr-task
+python3 harness/tasks.py probe --form xarray --out harness/tasks/results/probe_xarray.json
+```
+
+`probe` on 2026-12-04, both forms
+([`probe.json`](tasks/results/probe.json),
+[`probe_xarray.json`](tasks/results/probe_xarray.json)):
+
+| Caught by | LyX document | xarray program |
+| --- | --- | --- |
+| before running (translator, compiler) | 11 | 0 |
+| at run time | 0 | 4 (2 at the edited statement) |
+| the oracle only | 14 | 16 |
+| nothing | 0 | 4 |
+| cannot be written | 0 | 1 |
+
+The 14 errors only the oracle finds in the documents (signs, numerals, loop
+counts, dropped terms, a sum over the wrong index) are found only by the oracle
+in xarray too. The difference is in the 11 the documents refuse before running:
+
+| Task | LyX document | xarray program |
+| --- | --- | --- |
+| `softmax-index`, `equilibrium-kind` (an index of another kind) | translator | run time, at the statement (sizes differ) |
+| `gram-free-index` (an index missing on one side) | compiler (C3) | run time, at the next statement (a missing axis) |
+| `rk4-stage-index` (a subscript that does not match) | compiler (C6) | run time, two statements later |
+| `softmax-loss-sum` (a dropped sum) | compiler (C3) | oracle (the loss is a matrix) |
+| `rename-typo` (an index of another kind, equal sizes) | translator | oracle (a wrong value, no error) |
+| four `order` tasks (declared indices in another order) | translator | nothing: xarray matches by name, the result is the base result |
+| `einstein-height` | translator | cannot be written: xarray has no index heights |
+
+What this does not show yet:
+
+- **It is not the model comparison.** The probe says what catches an error
+  injected by hand, not how often a model repairs it. The baseline also lacks
+  the structured diagnostics the documents get (condition C of the plan: the
+  same checks given to Python); a run-time exception is all it reports.
+- **The errors were translated by the authors of the language.** Each xarray
+  error is the same formula written in xarray's idiom (a use under another index
+  is a `rename`, so the typo `X_{s,c}` becomes `X.rename(f="c")`). Another
+  translator could choose another idiom; the choices are in `tasks.json`.
+- **The four `order` tasks are not errors in xarray's terms.** Matched by name,
+  `A.transpose("j", "l")` is `A`, as `A_{j,l}` was in the documents before the
+  translator refused it. They count what a reader would misread, not a wrong
+  number.
+- **The documents are small and run in seconds,** so an error found at run time
+  costs little here; a run time error after hours of a long run would not.
+
 ## Not yet
 
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **The comparison.** The baseline conditions (named-axis Python with the same
-  oracles) and the model loop are the next steps. The harness reports compile
-  and run seconds; token counts belong to the loop.
+- **The model loop.** The xarray baseline is built; the loop that gives a model
+  a task, takes its repair and grades it, in both forms, is the next step. The
+  harness reports compile and run seconds; token counts belong to the loop.
+- **Structured checks for Python (condition C).** The baseline reports what
+  xarray raises; the same checks as structured diagnostics are not built.
 - **Errors in where a statement sits.** A statement inside the wrong loop is a
   likely error, but `edit` replaces a formula's text and cannot move it; no task
   covers it yet.

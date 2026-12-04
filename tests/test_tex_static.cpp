@@ -115,8 +115,8 @@ TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
     CHECK(r[1] == doctest::Approx(1.0));
     auto s = R"(s_i = 0.5 \cdot a_i)"_tex(bind<"a">(a));
     CHECK(s[2] == doctest::Approx(4.5));
-    // GELU, tanh approximation (Hendrycks & Gimpel 2016).
-    auto g = R"(g_i = 0.5 a_i (1 + \tanh{0.7978845608 (a_i + 0.044715 a_i a_i a_i)}))"_tex(bind<"a">(a));
+    // GELU, tanh approximation (Hendrycks & Gimpel 2016); sqrt(2/pi) to the six decimal places kept.
+    auto g = R"(g_i = 0.5 a_i (1 + \tanh{0.797885 (a_i + 0.044715 a_i a_i a_i)}))"_tex(bind<"a">(a));
     CHECK(g[0] == doctest::Approx(0.841192).epsilon(1e-5));
 }
 
@@ -273,6 +273,11 @@ static_assert(tensor::tex::ct::analyze(R"(q_{a} = A^{a}_{a} z_{a})").error ==
               tensor::tex::ct::Error::IndexOverused);
 static_assert(tensor::tex::ct::analyze(R"(q = \sum_{a} x^{a} y_{a})").error ==   // summed twice
               tensor::tex::ct::Error::SumIndexNotInBody);
+// Numbers keep six decimal places; a nonzero digit beyond them is an error, not dropped.
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.083333 x_{i})").ok());
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.0833330 x_{i})").ok());                // a trailing zero
+static_assert(tensor::tex::ct::analyze(R"(y_{i} = 0.0833333 x_{i})").error ==
+              tensor::tex::ct::Error::NumberTooPrecise);
 static_assert(tensor::tex::ct::analyze(R"(v_{a} = A^{a}_{b} x^{b})").error ==    // height is part of the name
               tensor::tex::ct::Error::LhsRhsMismatch);
 static_assert(tensor::tex::ct::analyze(R"(y = x^{2})").error == tensor::tex::ct::Error::Syntax);  // not a power

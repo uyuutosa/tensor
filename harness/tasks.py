@@ -15,6 +15,12 @@ is the base document's own formula, and the oracle is the base document's.
     tasks.py probe [--only ID ...]        for every task: what catches the error
                                           (translator, compiler, run, oracle, nothing)
 
+Each command takes ``--form``: ``document`` (the LyX document, the default) or
+``xarray``, the baseline of the comparison: the same computation written as a
+named-axis Python program (``harness/baseline/``), with the same error made in
+the same statement and judged by the same oracle. A task whose error cannot be
+written in xarray says so (``python_why`` in the task set).
+
 Every command prints one JSON object, like ``sch.py``. The oracle and the
 right formula are never written into the directory ``make`` produces.
 """
@@ -77,27 +83,50 @@ def formulas(doc):
     return {st["id"]: st["body"] for st in s["statements"]}
 
 
-def build(task, base, dest):
-    """Write the broken document and the data it reads into dest; return its path."""
-    src = ROOT / base["doc"]
+def base_source(base, form):
+    """The correct document or program of a base."""
+    return ROOT / (base["program"] if form == "xarray" else base["doc"])
+
+
+def edits(task, form):
+    """The task's edits for a form, as (id, text); None if the error cannot be written in it."""
+    if form == "xarray":
+        return None if task.get("python") is None else [(e["id"], e["code"]) for e in task["python"]]
+    return [(e["id"], e["body"]) for e in task["edits"]]
+
+
+def build(task, base, dest, form="document"):
+    """Write the broken document (or program) and the data it reads into dest; return its path."""
+    todo = edits(task, form)
+    if todo is None:
+        fail(f"{task['id']}: the error cannot be written in {form}: {task.get('python_why')}")
+    doc_src = ROOT / base["doc"]
+    src = base_source(base, form)
     dest.mkdir(parents=True, exist_ok=True)
-    s = sch("structure", src)
+    s = sch("structure", doc_src)
     for st in s["statements"]:
         if st["kind"] == "load":
-            f = src.parent / st["path"]
+            f = doc_src.parent / st["path"]
             if f.is_file():
                 (dest / st["path"]).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, dest / st["path"])
+    if form == "xarray":
+        shutil.copy2(HERE / "baseline" / "xr_io.py", dest / "xr_io.py")
     doc = dest / src.name
     shutil.copy2(src, doc)
-    for e in task["edits"]:
-        r = sch("edit", doc, "--id", e["id"], "--body", e["body"], "--out", doc)
+    for fid, text in todo:
+        r = sch("edit", doc, "--id", fid, "--body", text, "--out", doc)
         if not r.get("ok"):
-            fail(f"{task['id']}: cannot apply the edit to {e['id']}: {r.get('error')}")
+            fail(f"{task['id']}: cannot apply the edit to {fid}: {r.get('error')}")
     return doc
 
 
-def statement(task, base, doc):
+def statement(task, base, doc, form="document"):
+    if form == "xarray":
+        return (f"# Repair task {task['id']}\n\n"
+                f"The program `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
+                "One statement of the program is wrong. Change the program so that it computes what it is\n"
+                "meant to compute. The data files and `xr_io.py` are correct and must not be changed.\n")
     return (f"# Repair task {task['id']}\n\n"
             f"The document `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
             "One formula of the document is wrong. Change the document so that it computes what it is\n"
@@ -106,7 +135,8 @@ def statement(task, base, doc):
 
 def cmd_list(args):
     bases, tasks = load_spec()
-    out({"ok": True, "tasks": [{"id": t["id"], "base": t["base"], "category": t["category"]}
+    out({"ok": True, "tasks": [{"id": t["id"], "base": t["base"], "category": t["category"],
+                                "in_xarray": t.get("python") is not None}
                                for t in tasks.values()], "bases": sorted(bases)})
 
 
@@ -115,18 +145,18 @@ def cmd_make(args):
     dest = Path(args.out)
     if dest.exists() and any(dest.iterdir()):
         fail(f"{dest} is not empty")
-    doc = build(t, base, dest)
-    (dest / "TASK.md").write_text(statement(t, base, doc))
-    out({"ok": True, "task": t["id"], "doc": str(doc), "statement": str(dest / "TASK.md")})
+    doc = build(t, base, dest, args.form)
+    (dest / "TASK.md").write_text(statement(t, base, doc, args.form))
+    out({"ok": True, "task": t["id"], "form": args.form, "doc": str(doc), "statement": str(dest / "TASK.md")})
 
 
-def grade(t, base, doc, timeout):
+def grade(t, base, doc, timeout, form="document"):
     with tempfile.TemporaryDirectory(prefix="tasks-grade-") as d:
         run = sch("run", doc, "--timeout", timeout)
         rp = Path(d) / "run.json"
         rp.write_text(json.dumps(run))
         ver = sch("verify", rp, ROOT / base["oracle"])
-    want = formulas(ROOT / base["doc"])
+    want = formulas(base_source(base, form))
     got = formulas(doc)
     changed = sorted(set(want) ^ set(got) | {k for k in want if k in got and want[k] != got[k]},
                      key=lambda k: int(k[1:]))
@@ -137,8 +167,8 @@ def grade(t, base, doc, timeout):
 
 def cmd_grade(args):
     t, base = task_and_base(args.task)
-    res = grade(t, base, Path(args.doc), args.timeout)
-    out({"ok": True, "task": t["id"], **res})
+    res = grade(t, base, Path(args.doc), args.timeout, args.form)
+    out({"ok": True, "task": t["id"], "form": args.form, **res})
 
 
 def cmd_probe(args):
@@ -151,9 +181,14 @@ def cmd_probe(args):
             fail(f"no task {tid!r}")
         t = tasks[tid]
         base = bases[t["base"]]
-        mutated = {e["id"] for e in t["edits"]}
+        todo = edits(t, args.form)
+        if todo is None:
+            rows.append({"task": tid, "base": t["base"], "category": t["category"], "caught_by": "not expressible",
+                         "why": t.get("python_why")})
+            continue
+        mutated = {fid for fid, _ in todo}
         with tempfile.TemporaryDirectory(prefix="tasks-probe-") as d:
-            doc = build(t, base, Path(d) / "doc")
+            doc = build(t, base, Path(d) / "doc", args.form)
             row = {"task": tid, "base": t["base"], "category": t["category"], "mutated": sorted(mutated)}
             chk = sch("check", doc)
             row["check_seconds"] = chk.get("seconds")
@@ -161,7 +196,7 @@ def cmd_probe(args):
                 dg = chk["diagnostics"][0]
                 row.update(caught_by=dg["stage"], code=dg["code"], rule=dg["rule"], at=dg.get("id"),
                            located=dg.get("id") in mutated)
-                if dg["stage"] == "translate" and dg["code"].startswith("RENAME"):
+                if args.form == "document" and dg["stage"] == "translate" and dg["code"].startswith("RENAME"):
                     # What the old translator (renames by position, unchecked) does with it.
                     old = sch("run", doc, "--implicit-renames", "--timeout", args.timeout)
                     rp = Path(d) / "old.json"
@@ -179,6 +214,8 @@ def cmd_probe(args):
                 dg = run["diagnostics"][0]
                 row.update(caught_by="run", code=dg["code"], rule=dg["rule"], at=dg.get("id"),
                            located=dg.get("id") in mutated)
+                if dg.get("exception"):
+                    row["exception"] = dg["exception"]
                 rows.append(row)
                 continue
             rp = Path(d) / "run.json"
@@ -186,7 +223,7 @@ def cmd_probe(args):
             ver = sch("verify", rp, ROOT / base["oracle"])
             failed = [c for c in ver.get("checks", []) if not c["passed"]]
             if t["base"] not in base_runs:
-                base_runs[t["base"]] = sch("run", ROOT / base["doc"], "--timeout", args.timeout)
+                base_runs[t["base"]] = sch("run", base_source(base, args.form), "--timeout", args.timeout)
             b = base_runs[t["base"]]
             same = (run.get("scalars") == b.get("scalars") and run.get("file_stats") == b.get("file_stats"))
             row.update(caught_by="oracle" if failed else "nothing",
@@ -202,7 +239,7 @@ def cmd_probe(args):
     summary = {}
     for r in rows:
         summary.setdefault(r["caught_by"], []).append(r["task"])
-    res = {"ok": True, "tasks": len(rows), "summary": summary, "rows": rows}
+    res = {"ok": True, "form": args.form, "tasks": len(rows), "summary": summary, "rows": rows}
     if args.out:
         Path(args.out).write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n")
     out(res)
@@ -218,6 +255,9 @@ def main():
     g.add_argument("--timeout", default="600"); g.set_defaults(f=cmd_grade)
     p = sub.add_parser("probe"); p.add_argument("--only", nargs="*"); p.add_argument("--timeout", default="600")
     p.add_argument("--out", help="also write the result here"); p.set_defaults(f=cmd_probe)
+    for sp in (m, g, p):
+        sp.add_argument("--form", choices=("document", "xarray"), default="document",
+                       help="the LyX document (default) or the xarray baseline program")
     a = ap.parse_args()
     a.f(a)
 

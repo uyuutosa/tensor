@@ -568,7 +568,7 @@ Plasma.
 
 \begin_layout Standard
 The plasma carries 
-\begin_inset Formula $0.0833333$
+\begin_inset Formula $0.083333$
 \end_inset
 
  (in units of one toroidal-field coil current), with the profile 
@@ -660,7 +660,7 @@ E_{p,q}=w_{p}v_{q}\left(\frac{0.3R_{p}}{3}+\frac{0.7\cdot3}{R_{p}}\right)\Theta_
 
 
 \begin_inset Formula \[
-I_{p,q}\leftarrow0.7I_{p,q}+0.3\cdot0.0833333\frac{E_{p,q}}{\sum_{p,q}E_{p,q}}
+I_{p,q}\leftarrow0.7I_{p,q}+0.3\cdot0.083333\frac{E_{p,q}}{\sum_{p,q}E_{p,q}}
 \]
 \end_inset
 

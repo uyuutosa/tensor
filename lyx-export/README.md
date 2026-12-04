@@ -80,6 +80,15 @@ Inside equations, besides `+ - \cdot / \frac \sqrt \exp \log \tanh \sin \cos` an
 | `v^{a} = A^{a}{}_{b} x^{b}` | an upper and a lower index of one name in a product are summed (Einstein); see below |
 | `t = A^{i}{}_{i}` | the same pair within one variable is a trace |
 
+A number in an equation keeps six decimal places (the parser stores it as an
+integer times 10^6, so the equation's type stays exact and structural). A number
+with a nonzero digit after the sixth decimal place is a compile-time error
+(`number_more_precise_than_kept`); write it with six places or as a fraction.
+Until 2026-12-04 the extra digits were dropped without a word: the equilibrium
+documents wrote `0.0833333` and computed with `0.083333`. Initial values
+(`h \leftarrow 0.1308996938995747`) are not affected; they reach the program
+as C++ doubles.
+
 A rule is a name, an index signature (how the result's indices follow from the
 arguments', checked by the compiler) and an implementation; the table is `kRules`
 in `include/tensor/tex/static.hpp`. Built with `-fopenmp`, large contractions and

@@ -241,6 +241,7 @@ enum class Error : unsigned char {
     RuleSignature,          // a rule's arguments do not have the indices its signature needs
     HeightMismatch,         // an upper and a lower index of one name added, divided or compared
     IndexOverused,          // an index occurs more than twice in one product
+    NumberTooPrecise,       // a number has a nonzero digit after the last decimal place kept
 };
 
 struct Equation {
@@ -601,6 +602,7 @@ private:
     }
 
     constexpr int parse_number() noexcept {
+        std::size_t const start = p_;
         long long whole = 0;
         while (is_digit(peek())) whole = whole * 10 + (s_[p_++] - '0');
         long long frac = 0;
@@ -611,6 +613,11 @@ private:
                 if (scale > 1) {
                     scale /= 10;
                     frac += (s_[p_] - '0') * scale;
+                } else if (s_[p_] != '0' && !failed()) {
+                    // A number is kept with kNumScale (six decimal places); a
+                    // digit beyond them would be dropped without a word.
+                    eq_.error = Error::NumberTooPrecise;
+                    eq_.error_pos = start;
                 }
                 ++p_;
             }
@@ -1008,6 +1015,9 @@ inline constexpr Equation equation_of = analyze(S.view());
             return "index '" + nm + "' is upper on one side and lower on the other of a sum, quotient, "
                    "comparison or rule (only a product sums an upper and a lower index)";
         case Error::IndexOverused: return "index '" + nm + "' occurs more than twice in one product";
+        case Error::NumberTooPrecise:
+            return "the number at offset " + std::to_string(eq.error_pos) +
+                   " has more than six decimal places; only six are kept (write it with six, or as a fraction)";
     }
     return "unknown error";
 }
@@ -1051,6 +1061,12 @@ template <std::size_t Offset, core::FixedString Context>
 struct syntax_error {
     static_assert(always_false<Offset>,
                   "tex: syntax error (Offset = byte offset, Context = source from that offset)");
+};
+template <std::size_t Offset, core::FixedString Number>
+struct number_more_precise_than_kept {
+    static_assert(always_false<Offset>,
+                  "tex: a number has more than six decimal places, and only six are kept "
+                  "(write it with six, or as a fraction)");
 };
 template <int Nodes>
 struct capacity_exceeded {
@@ -1150,6 +1166,15 @@ constexpr void report() {
         (void)sizeof(error::index_upper_on_one_side_lower_on_the_other<fs<E.error_name>>);
     } else if constexpr (E.error == Error::IndexOverused) {
         (void)sizeof(error::index_occurs_more_than_twice_in_a_product<fs<E.error_name>>);
+    } else if constexpr (E.error == Error::NumberTooPrecise) {
+        constexpr std::string_view v = S.view();
+        constexpr Name c = [&] {
+            Name r{};
+            for (std::size_t i = E.error_pos; i < v.size() && r.n + 1 < 16 && (is_digit(v[i]) || v[i] == '.'); ++i)
+                r.push(v[i]);
+            return r;
+        }();
+        (void)sizeof(error::number_more_precise_than_kept<E.error_pos, fs<c>>);
     }
 }
 
