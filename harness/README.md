@@ -95,8 +95,9 @@ found two such oracles, and both were strengthened (2026-12-04):
 ## Make and grade repair tasks
 
 `tasks.py` builds repair tasks from the documents that pass their oracles. A
-task is a base document with one formula replaced by a wrong one; the task set
-is [`tasks/tasks.json`](tasks/tasks.json).
+task is a base document with one formula replaced by a wrong one, or with one
+statement nested in the wrong loop; the task set is
+[`tasks/tasks.json`](tasks/tasks.json).
 
 ```bash
 python3 harness/tasks.py list
@@ -113,7 +114,8 @@ when none do). `probe` records, for every task, what catches the error.
 
 ### What catches each error
 
-The set has 25 tasks on 7 documents. `probe` on 2026-12-04
+The set has 30 tasks on 7 documents: 25 wrong formulas, and 5 statements in
+the wrong loop (see *A statement in the wrong loop*). For the 25, `probe` on 2026-12-04
 ([`tasks/results/probe.json`](tasks/results/probe.json)):
 
 | Caught by | Tasks | Kinds of error |
@@ -225,8 +227,6 @@ in xarray too. The difference is in the 11 the documents refuse before running. 
 against the documents' declarations, the programs find six of them at the
 edited statement, but only by running up to it:
 
-| Task | LyX document | xarray program |
-| --- | --- | --- |
 | Task | LyX document | xarray program | declarations checked |
 | --- | --- | --- | --- |
 | `softmax-index`, `equilibrium-kind` (an index of another kind) | translator | run time, at the statement (sizes differ) | `RENAME_KIND` |
@@ -257,6 +257,43 @@ What this does not show yet:
 - **The documents are small and run in seconds,** so an error found at run time
   costs little here; a run time error after hours of a long run would not.
 
+### A statement in the wrong loop
+
+The index checks do not see where a statement sits. While the geodesic paper
+was written, the update of the position was nested in the loop over the twelve
+stages three times; the indices were right, the document compiled, and only the
+conserved quantities showed it. Five tasks make that error: a statement keeps
+its text and is nested one loop deeper or shallower (`moves` in `tasks.json`,
+applied with `sch.py move`).
+
+```bash
+python3 harness/sch.py move lyx-export/fixtures/program/runge_kutta_oscillator.lyx \
+        --id f14 --depth 2 --out /tmp/moved.lyx      # the x update inside the stage loop
+```
+
+In a document the depth is LyX's paragraph depth, in a program the indentation;
+a loop's body ends at the first statement that is not deeper than the loop.
+`grade` compares each statement's depth as well as its text, so a statement in
+the wrong loop differs from the base.
+
+`probe` on 2026-12-04, three ways
+([`probe_placement.json`](tasks/results/probe_placement.json)):
+
+| Task | Moved | LyX document | xarray program | declarations checked | Result |
+| --- | --- | --- | --- | --- | --- |
+| `rk4-update-in-stage` | `f14` 1 → 2 | oracle | oracle | oracle | c = −1.392 (expected 0.540) |
+| `einstein-update-in-stage` | `f13` 1 → 2 | oracle | oracle | oracle | c = −1.392, r = 2.751 (expected 1) |
+| `equilibrium-agm-doubling` | `f46` 1 → 0 | oracle | oracle | oracle | λ = 0.5035 (expected 0.5653) |
+| `equilibrium-newton-step` | `f93` 1 → 0 | oracle | oracle | oracle | λ = 0.9063 |
+| `equilibrium-picard-update` | `f110` 1 → 0 | oracle | oracle | oracle | ν = −0.0328 (expected 0.2357) |
+
+None of the three forms finds them before the oracle: each moved statement
+still gives its target the declared indices, so neither the compiler nor the
+declarations of condition C have anything to object to. The wrong results are
+the same to every printed digit in the three forms, so the error is the same
+error in each. These five tasks are where the oracle during the search
+(conditions C and F) has to do the work.
+
 ## Let a model repair a task
 
 `loop.py` gives a model one task under one condition of the plan's first
@@ -270,7 +307,8 @@ in with `tasks.py grade`, the same oracle in every condition:
 | E | LyX document | translator and compiler, structured diagnostics | no |
 | F | LyX document | translator and compiler, structured diagnostics | yes (`verify`) |
 
-The tools are `read_file`, `statements`, `edit` (one statement by id), `check`,
+The tools are `read_file`, `statements` (with each statement's depth), `edit`
+(one statement by id), `move` (nest one statement deeper or shallower), `check`,
 `run`, `verify` (C and F) and `submit`; there is no shell. The working directory
 holds the broken document or program, its data and `TASK.md`, never the oracle
 or the right formula.
@@ -301,9 +339,6 @@ so that a trial is one model's work; `--fallbacks` lets the API fall back.
   calls; no model has been run through it yet, so there are no success rates
   or costs. The
   harness reports compile and run seconds; token counts belong to the loop.
-- **Errors in where a statement sits.** A statement inside the wrong loop is a
-  likely error, but `edit` replaces a formula's text and cannot move it; no task
-  covers it yet.
 - **Oracles for the other case studies** need their check scripts
   (`paper/v3/cases/*/check.py`) wrapped as oracles.
 
