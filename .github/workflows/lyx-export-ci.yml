@@ -16,12 +16,14 @@ on:
     paths:
       - 'lyx-export/**'
       - 'include/tensor/tex/**'
+      - 'harness/**'
       - '.github/workflows/lyx-export-ci.yml'
   pull_request:
     branches: [develop, main]
     paths:
       - 'lyx-export/**'
       - 'include/tensor/tex/**'
+      - 'harness/**'
       - '.github/workflows/lyx-export-ci.yml'
 
 concurrency:
@@ -221,6 +223,11 @@ jobs:
           # (matched by name they would be A itself, read as notation a transpose).
           python3 harness/sch.py check "$RUNNER_TEMP/tasks/rk4-transpose/runge_kutta_oscillator.lyx" \
             | python3 -c "import json,sys; r=json.load(sys.stdin); d=r['diagnostics'][0]; assert not r['ok'] and (d['code'], d['id']) == ('RENAME_ORDER', 'f13'), r"
+          # A number with more than six decimal places is refused, not truncated.
+          python3 harness/sch.py edit lyx-export/fixtures/program/softmax_regression.lyx --id f9 \
+            --body 'p_{n,c}=\frac{\exp z_{n,c}}{1.0000001\sum_{c}\exp z_{n,c}}' --out "$RUNNER_TEMP/eta.lyx" > /dev/null
+          python3 harness/sch.py check "$RUNNER_TEMP/eta.lyx" \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); d=r['diagnostics'][0]; assert (d['code'], d['id']) == ('number_more_precise_than_kept', 'f9'), r"
           test -z "$(git status --porcelain -- lyx-export/fixtures paper)"
           echo "OK: the tasks build, grade and probe"
 
@@ -298,3 +305,29 @@ jobs:
           fi
           grep -q "'M' has 2 indices (e,c) but is written with 1" "$RUNNER_TEMP/rank.err"
           echo "OK: the rules give the same equilibrium"
+
+      - name: Set up Python 3.13 for the xarray baseline
+        id: py313
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run the xarray baseline and probe it
+        shell: bash
+        run: |
+          set -euo pipefail
+          # harness/baseline/ holds the seven documents written as named-axis
+          # Python (xarray), one statement per formula. Each must pass the
+          # oracle of its document; the same errors made in them are caught
+          # at run time, by the oracle, or not at all.
+          "${{ steps.py313.outputs.python-path }}" -m venv "$RUNNER_TEMP/xr"
+          "$RUNNER_TEMP/xr/bin/pip" install -q -r harness/requirements-baseline.txt
+          export SCH_PYTHON="$RUNNER_TEMP/xr/bin/python"
+          for b in softmax_regression rename_kinds runge_kutta_oscillator rk4_einstein iris equilibrium ricci_charged; do
+            python3 harness/sch.py run harness/baseline/$b.py > "$RUNNER_TEMP/xr_$b.json"
+            python3 harness/sch.py verify "$RUNNER_TEMP/xr_$b.json" harness/oracles/$b.json \
+              | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['passed'], r"
+          done
+          python3 harness/tasks.py probe --form xarray --only softmax-index rename-typo rk4-transpose einstein-height \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['run', 'oracle', 'nothing', 'not expressible'], r['summary']"
+          echo "OK: the baseline passes its oracles and the probe sorts its errors"

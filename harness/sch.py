@@ -36,7 +36,8 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "lyx-export"))
 from lyx_to_tex import INSET_BEGIN, INSET_END, extract_formulas  # noqa: E402
 from lyx_program import DocumentError, classify, emit_program  # noqa: E402
@@ -58,6 +59,7 @@ COMPILE_RULES = {
     "lhs_variable_on_rhs": "C7",
     "index_upper_on_one_side_lower_on_the_other": "C8",
     "index_occurs_more_than_twice_in_a_product": "C9",
+    "number_more_precise_than_kept": "literal",
     "capacity_exceeded": "capacity",
     "rule_signature_mismatch": "rule",
 }
@@ -106,6 +108,9 @@ def formulas_with_ids(lines):
 # ---------------------------------------------------------------- structure
 def cmd_structure(args):
     p, lines = read_doc(args.doc)
+    if is_program(p):
+        out({"ok": True, "doc": p.name, "document": str(program_document(p, lines).relative_to(ROOT)),
+             "statements": [{"id": fid, "line": n, "body": code} for fid, n, code in program_statements(lines)]})
     pairs = formulas_with_ids(lines)
     by_line = {f.line_no: fid for fid, f in pairs}
     stmts = classify([f for _, f in pairs])
@@ -204,6 +209,8 @@ def check(p, lines, implicit, keep=None):
 
 def cmd_check(args):
     p, lines = read_doc(args.doc)
+    if is_program(p):
+        out({"doc": p.name, **program_check(p, lines)})
     res, _ = check(p, lines, args.implicit_renames)
     res["doc"] = p.name
     out(res)
@@ -212,6 +219,8 @@ def cmd_check(args):
 # ---------------------------------------------------------------- edit
 def cmd_edit(args):
     p, lines = read_doc(args.doc)
+    if is_program(p):
+        program_edit(p, lines, args)
     pairs = dict(formulas_with_ids(lines))
     if args.id not in pairs:
         fail(f"no formula {args.id} (the document has f1..f{len(pairs)})")
@@ -248,6 +257,8 @@ SCALAR_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*) = (-?[0-9.]+(?:[eE][+-]?\d+)?|
 
 def cmd_run(args):
     p, lines = read_doc(args.doc)
+    if is_program(p):
+        program_run(p, lines, args)
     with tempfile.TemporaryDirectory(prefix="sch-run-") as d:
         work = Path(d) / "doc"
         work.mkdir()
@@ -366,6 +377,146 @@ def cmd_verify(args):
             checks.append({"check": f"{name}:{key}", "expected": bound, "got": got, "passed": ok})
     out({"ok": True, "passed": bool(checks) and all(c["passed"] for c in checks), "checks": checks,
          "oracle": oracle.get("name", Path(args.oracle).stem)})
+
+
+# ---------------------------------------------------------------- Python programs
+# The baseline of the comparison (condition B, harness/baseline/): a document
+# written as a named-axis Python program (xarray). One statement per formula,
+# each line tagged with the formula id it stands for ("# f8"); a header line
+# "# document: <path>" names the document whose data files it reads. The
+# commands above take such a program in place of a document: structure lists
+# the tagged statements, check parses it, edit replaces one statement, run
+# runs it in a scratch directory and reports what a document's run reports.
+
+PY_TAG = re.compile(r"^(\s*)(.*?)\s*#\s*(f\d+)\s*$")
+PY_DOC = re.compile(r"^#\s*document:\s*(\S+)")
+PYTHON = os.environ.get("SCH_PYTHON", sys.executable)
+
+# Python exceptions -> a code, by the message (first match wins).
+PY_CODES = [
+    (r"conflicting sizes|cannot reindex|different sizes? |not aligned|size .* does not match|cannot be broadcast"
+     r"|shape mismatch|could not be broadcast", "EXTENT_MISMATCH"),
+    (r"not found in array dimensions|Dimensions? .* (?:do|does) not exist|not a valid dimension|not found in "
+     r"(?:the )?dim|missing dimensions|dimensions? .* not found|no dimension", "DIM_NOT_FOUND"),
+    (r"conflicts with|already exists|duplicate dim", "DIM_CONFLICT"),
+    (r"must be a superset of existing dimensions|dimensions? .* do not match|different dimensions", "DIM_MISMATCH"),
+    (r"No such file|cannot open|could not read", "DATA"),
+]
+
+
+def is_program(p):
+    return p.suffix == ".py"
+
+
+def program_statements(lines):
+    """(id, line, code) for each tagged statement."""
+    rows = []
+    for n, ln in enumerate(lines, 1):
+        m = PY_TAG.match(ln.rstrip("\n"))
+        if m and not m.group(2).startswith("#"):
+            rows.append((m.group(3), n, m.group(2)))
+    return rows
+
+
+def program_document(p, lines):
+    for ln in lines[:5]:
+        m = PY_DOC.match(ln)
+        if m:
+            return ROOT / m.group(1)
+    fail(f"{p.name}: no '# document: <path>' line at the top")
+
+
+def _program_at(lines, line):
+    for fid, n, code in program_statements(lines):
+        if n == line:
+            return fid, code
+    return None, None
+
+
+def program_check(p, lines):
+    t0 = time.time()
+    try:
+        compile("".join(lines), p.name, "exec")
+        return {"ok": True, "seconds": round(time.time() - t0, 3), "diagnostics": []}
+    except SyntaxError as e:
+        fid, code = _program_at(lines, e.lineno)
+        return {"ok": False, "seconds": round(time.time() - t0, 3),
+                "diagnostics": [{"stage": "parse", "code": "SYNTAX", "rule": "python", "line": e.lineno, "id": fid,
+                                 "formula": code, "names": [], "message": str(e.msg)}]}
+
+
+def program_edit(p, lines, args):
+    rows = {fid: (n, code) for fid, n, code in program_statements(lines)}
+    if args.id not in rows:
+        fail(f"no statement {args.id} in {p.name}")
+    n, before = rows[args.id]
+    body = args.body.strip()
+    if "\n" in body:
+        fail("the new statement must be one line of Python")
+    m = PY_TAG.match(lines[n - 1].rstrip("\n"))
+    lines2 = list(lines)
+    lines2[n - 1] = f"{m.group(1)}{body}  # {args.id}\n"
+    dest = Path(args.out)
+    dest.write_text("".join(lines2), encoding="utf-8")
+    out({"ok": True, "doc": dest.name, "id": args.id, "before": before, "after": body, "line_shift": 0})
+
+
+def program_run(p, lines, args):
+    doc = program_document(p, lines)
+    dlines = doc.read_text(encoding="utf-8").splitlines(keepends=True)
+    loads = {s.path for s in classify(extract_formulas(dlines)) if s.kind == "load"}
+    res = {"doc": p.name, **program_check(p, lines)}
+    if not res["ok"]:
+        res["stage"] = "check"
+        out(res)
+    with tempfile.TemporaryDirectory(prefix="sch-run-") as d:
+        work = Path(d) / "doc"
+        work.mkdir()
+        for path in loads:
+            # A working copy (tasks.py make) has the data beside the program;
+            # the programs in harness/baseline read the document's.
+            src_f = p.parent / path if (p.parent / path).is_file() else doc.parent / path
+            if src_f.is_file():
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_f, work / path)
+        prog = work / p.name
+        prog.write_text("".join(lines), encoding="utf-8")
+        results = Path(d) / "results"
+        env = dict(os.environ, PYTHONPATH=str(HERE / "baseline"))
+        t0 = time.time()
+        try:
+            r = subprocess.run([PYTHON, prog.name, str(results)], cwd=work, capture_output=True, text=True,
+                               timeout=args.timeout, env=env)
+        except subprocess.TimeoutExpired:
+            res.update(ok=False, stage="run", diagnostics=[{"stage": "run", "code": "TIMEOUT", "rule": "budget",
+                                                             "message": f"did not finish in {args.timeout} s"}])
+            out(res)
+        res["run_seconds"] = round(time.time() - t0, 3)
+        res["scalars"] = {m.group(1): float(m.group(2)) for ln in r.stdout.splitlines()
+                          if (m := SCALAR_RE.match(ln.strip()))}
+        files = {f.name: f.read_text() for f in sorted(list(results.glob("*.csv")) +
+                                                      [x for x in work.glob("*.csv") if x.name not in loads])}
+        if args.out:
+            Path(args.out).mkdir(parents=True, exist_ok=True)
+            for name, text in files.items():
+                (Path(args.out) / name).write_text(text)
+        res["files"] = sorted(files)
+        res["file_stats"] = {name: _stats(text) for name, text in files.items()}
+        res["file_values"] = {name: v for name, text in files.items() if len(v := _values(text)) <= 256}
+        if r.returncode:
+            err = r.stderr.strip()
+            frames = re.findall(r'File "(?:[^"]*/)?' + re.escape(p.name) + r'", line (\d+)', err)
+            line = int(frames[-1]) if frames else None
+            fid, code = _program_at(lines, line) if line else (None, None)
+            last = err.splitlines()[-1] if err else ""
+            exc = last.split(":", 1)[0].strip()
+            msg = last[len(exc) + 1:].strip() if ":" in last else last
+            kind = next((c for pat, c in PY_CODES if re.search(pat, last)), exc or "RUNTIME")
+            res.update(ok=False, stage="run", diagnostics=[{"stage": "run", "code": kind, "rule": "run time",
+                                                             "line": line, "id": fid, "formula": code,
+                                                             "names": _quoted(msg), "exception": exc,
+                                                             "message": msg[-400:]}])
+        out(res)
 
 
 def main():

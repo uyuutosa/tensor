@@ -1,0 +1,544 @@
+{
+ "ok": true,
+ "form": "xarray",
+ "tasks": 25,
+ "summary": {
+  "run": [
+   "softmax-index",
+   "gram-free-index",
+   "rk4-stage-index",
+   "equilibrium-kind"
+  ],
+  "oracle": [
+   "softmax-sign",
+   "softmax-numeral",
+   "softmax-normaliser",
+   "softmax-loss-sum",
+   "softmax-iterations",
+   "rename-typo",
+   "rk4-step-factor",
+   "rk4-numeral",
+   "rk4-direction",
+   "einstein-sign",
+   "iris-sign",
+   "iris-normaliser",
+   "iris-dropped-term",
+   "equilibrium-sign",
+   "equilibrium-iterations",
+   "ricci-sign"
+  ],
+  "not expressible": [
+   "einstein-height"
+  ],
+  "nothing": [
+   "rk4-transpose",
+   "einstein-transpose",
+   "equilibrium-swap",
+   "ricci-slot"
+  ]
+ },
+ "rows": [
+  {
+   "task": "softmax-index",
+   "base": "softmax_regression",
+   "category": "index",
+   "mutated": [
+    "f8"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.279,
+   "caught_by": "run",
+   "code": "EXTENT_MISMATCH",
+   "rule": "run time",
+   "at": "f8",
+   "located": true,
+   "exception": "xarray.structure.alignment.AlignmentError"
+  },
+  {
+   "task": "softmax-sign",
+   "base": "softmax_regression",
+   "category": "sign",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.495,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": "inf"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-numeral",
+   "base": "softmax_regression",
+   "category": "numeral",
+   "mutated": [
+    "f6"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.497,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": 0.36238
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-normaliser",
+   "base": "softmax_regression",
+   "category": "sum",
+   "mutated": [
+    "f9"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.455,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": -0.0
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-loss-sum",
+   "base": "softmax_regression",
+   "category": "sum",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.5,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": null
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "softmax-iterations",
+   "base": "softmax_regression",
+   "category": "iteration",
+   "mutated": [
+    "f7"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.319,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0723713,
+     "got": 0.367128
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rename-typo",
+   "base": "rename_kinds",
+   "category": "index",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.279,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "u",
+     "expected": 49,
+     "got": 53.0
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "gram-free-index",
+   "base": "rename_kinds",
+   "category": "index",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.275,
+   "caught_by": "run",
+   "code": "DIM_NOT_FOUND",
+   "rule": "run time",
+   "at": "f13",
+   "located": false,
+   "exception": "ValueError"
+  },
+  {
+   "task": "rk4-stage-index",
+   "base": "runge_kutta_oscillator",
+   "category": "index",
+   "mutated": [
+    "f11"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.281,
+   "caught_by": "run",
+   "code": "DIM_MISMATCH",
+   "rule": "run time",
+   "at": "f13",
+   "located": false,
+   "exception": "ValueError"
+  },
+  {
+   "task": "rk4-step-factor",
+   "base": "runge_kutta_oscillator",
+   "category": "factor",
+   "mutated": [
+    "f14"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.327,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": -6.0613
+    },
+    {
+     "check": "trajectory.csv:min_ge",
+     "expected": -0.8415,
+     "got": -23.95718952
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rk4-numeral",
+   "base": "runge_kutta_oscillator",
+   "category": "numeral",
+   "mutated": [
+    "f6"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.324,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": 0.995004
+    },
+    {
+     "check": "trajectory.csv:min_le",
+     "expected": -0.8414,
+     "got": -0.09983341664
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rk4-direction",
+   "base": "runge_kutta_oscillator",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.289,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "trajectory.csv:min_le",
+     "expected": -0.8414,
+     "got": 0.09983333333
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "einstein-height",
+   "base": "rk4_einstein",
+   "category": "height",
+   "caught_by": "not expressible",
+   "why": "xarray has no index heights: x^l and x_l name one axis, so writing the lower index for the upper one is the base program itself."
+  },
+  {
+   "task": "einstein-sign",
+   "base": "rk4_einstein",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.283,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "c",
+     "expected": 0.540303,
+     "got": 0.605635
+    },
+    {
+     "check": "r",
+     "expected": 1,
+     "got": 1.2188
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-sign",
+   "base": "iris",
+   "category": "sign",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.813,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": "inf"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-normaliser",
+   "base": "iris",
+   "category": "sum",
+   "mutated": [
+    "f10"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.856,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": "inf"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "iris-dropped-term",
+   "base": "iris",
+   "category": "term",
+   "mutated": [
+    "f11"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.763,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "L",
+     "expected": 0.0662757,
+     "got": 0.0283686
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "equilibrium-kind",
+   "base": "equilibrium",
+   "category": "index",
+   "mutated": [
+    "f77"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.32,
+   "caught_by": "run",
+   "code": "EXTENT_MISMATCH",
+   "rule": "run time",
+   "at": "f77",
+   "located": true,
+   "exception": "xarray.structure.alignment.AlignmentError"
+  },
+  {
+   "task": "equilibrium-sign",
+   "base": "equilibrium",
+   "category": "sign",
+   "mutated": [
+    "f104"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.511,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "lambda",
+     "expected": 0.565255,
+     "got": 2.91972
+    },
+    {
+     "check": "nu",
+     "expected": 0.235734,
+     "got": 1.08171
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "equilibrium-iterations",
+   "base": "equilibrium",
+   "category": "iteration",
+   "mutated": [
+    "f100"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.359,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "lambda",
+     "expected": 0.565255,
+     "got": 0.520159
+    },
+    {
+     "check": "nu",
+     "expected": 0.235734,
+     "got": 0.0849938
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "ricci-sign",
+   "base": "ricci_charged",
+   "category": "sign",
+   "mutated": [
+    "f56"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.284,
+   "caught_by": "oracle",
+   "failed_checks": [
+    {
+     "check": "tensor.csv:values",
+     "expected": "128 values within atol 2e-08 + rtol 0.0",
+     "got": "worst 2.07e+06 of the tolerance"
+    }
+   ],
+   "result_differs_from_base": true,
+   "located": null
+  },
+  {
+   "task": "rk4-transpose",
+   "base": "runge_kutta_oscillator",
+   "category": "order",
+   "mutated": [
+    "f13"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.333,
+   "caught_by": "nothing",
+   "failed_checks": [],
+   "result_differs_from_base": false,
+   "located": null,
+   "scalars": {
+    "c": 0.540303,
+    "r": 1.0
+   },
+   "base_scalars": {
+    "c": 0.540303,
+    "r": 1.0
+   }
+  },
+  {
+   "task": "einstein-transpose",
+   "base": "rk4_einstein",
+   "category": "order",
+   "mutated": [
+    "f12"
+   ],
+   "check_seconds": 0.0,
+   "run_seconds": 0.327,
+   "caught_by": "nothing",
+   "failed_checks": [],
+   "result_differs_from_base": false,
+   "located": null,
+   "scalars": {
+    "c": 0.540303,
+    "r": 1.0
+   },
+   "base_scalars": {
+    "c": 0.540303,
+    "r": 1.0
+   }
+  },
+  {
+   "task": "equilibrium-swap",
+   "base": "equilibrium",
+   "category": "order",
+   "mutated": [
+    "f77"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.493,
+   "caught_by": "nothing",
+   "failed_checks": [],
+   "result_differs_from_base": false,
+   "located": null,
+   "scalars": {
+    "sigma": 256.0,
+    "x": -1.15,
+    "lambda": 0.565255,
+    "nu": 0.235734
+   },
+   "base_scalars": {
+    "sigma": 256.0,
+    "x": -1.15,
+    "lambda": 0.565255,
+    "nu": 0.235734
+   }
+  },
+  {
+   "task": "ricci-slot",
+   "base": "ricci_charged",
+   "category": "order",
+   "mutated": [
+    "f41"
+   ],
+   "check_seconds": 0.001,
+   "run_seconds": 0.277,
+   "caught_by": "nothing",
+   "failed_checks": [],
+   "result_differs_from_base": false,
+   "located": null,
+   "scalars": {},
+   "base_scalars": {}
+  }
+ ]
+}
