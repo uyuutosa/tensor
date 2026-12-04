@@ -1,0 +1,3 @@
+[{"name":"statements","input":{}},{"name":"check","input":{}},{"name":"run","input":{}},
+ {"name":"edit","input":{"id":"f10","text":"Y = (X * W).sum(\"f\")"}},{"name":"check","input":{}},
+ {"name":"verify","input":{}},{"name":"submit","input":{}}]

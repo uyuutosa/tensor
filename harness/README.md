@@ -257,14 +257,49 @@ What this does not show yet:
 - **The documents are small and run in seconds,** so an error found at run time
   costs little here; a run time error after hours of a long run would not.
 
+## Let a model repair a task
+
+`loop.py` gives a model one task under one condition of the plan's first
+pilot, lets it work through tools that answer in JSON, and grades what it hands
+in with `tasks.py grade`, the same oracle in every condition:
+
+| Condition | Form | `check` | Oracle while searching |
+| --- | --- | --- | --- |
+| B | xarray program | Python's parse; run errors as Python reports them (no codes, no statement ids) | no |
+| C | xarray program | the document's declarations, structured diagnostics | yes (`verify`) |
+| E | LyX document | translator and compiler, structured diagnostics | no |
+| F | LyX document | translator and compiler, structured diagnostics | yes (`verify`) |
+
+The tools are `read_file`, `statements`, `edit` (one statement by id), `check`,
+`run`, `verify` (C and F) and `submit`; there is no shell. The working directory
+holds the broken document or program, its data and `TASK.md`, never the oracle
+or the right formula.
+
+```bash
+python3 harness/loop.py run rename-typo --condition E --out /tmp/trial-e
+python3 harness/loop.py run rename-typo --condition E --out /tmp/trial-r \
+        --model replay:harness/tasks/replay/rename-typo-document.json
+```
+
+The first calls Claude Opus 5.5 at effort `medium` (`--model`, `--effort`) and
+needs credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). The second
+replays a fixed list of tool calls instead of a model, which checks the loop
+without calling anything; CI does that in all four conditions. A trial stops
+when the model submits, stops calling tools, refuses, or reaches `--max-turns`
+(30). Its record (`trial.json`) has the grade, each turn's tool calls with their
+answers, the tokens, an estimated cost, and the seconds.
+
+A refused request is recorded as a refusal and not answered by another model,
+so that a trial is one model's work; `--fallbacks` lets the API fall back.
+
 ## Not yet
 
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **The model loop.** The xarray baseline and its checks are built; the loop
-  that gives a model a task, takes its repair and grades it, in both forms and
-  under conditions B, C, E and F, is the next step. The
+- **Trials with a model.** The loop is built and checked with replayed tool
+  calls; no model has been run through it yet, so there are no success rates
+  or costs. The
   harness reports compile and run seconds; token counts belong to the loop.
 - **Errors in where a statement sits.** A statement inside the wrong loop is a
   likely error, but `edit` replaces a formula's text and cannot move it; no task
