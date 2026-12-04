@@ -114,8 +114,9 @@ when none do). `probe` records, for every task, what catches the error.
 
 ### What catches each error
 
-The set has 30 tasks on 7 documents: 25 wrong formulas, and 5 statements in
-the wrong loop (see *A statement in the wrong loop*). For the 25, `probe` on 2026-12-04
+The set has 39 tasks on 7 documents: 25 wrong formulas, 5 statements in the
+wrong loop (see *A statement in the wrong loop*), 6 wrong constants and 3 tasks
+with two errors (see *Errors that knowledge does not find*). For the 25, `probe` on 2026-12-04
 ([`tasks/results/probe.json`](tasks/results/probe.json)):
 
 | Caught by | Tasks | Kinds of error |
@@ -294,6 +295,33 @@ the same to every printed digit in the three forms, so the error is the same
 error in each. These five tasks are where the oracle during the search
 (conditions C and F) has to do the work.
 
+### Errors that knowledge does not find
+
+The first trials (below) showed that a model repairs most of the 30 tasks above
+from the statements alone: a gradient added instead of subtracted, or an update
+outside its loop, departs from the textbook form, and the model sees it without
+running anything. Two kinds of task are meant to need more:
+
+* **A wrong constant** (`category: constant`): the formula keeps its textbook
+  form and one constant of this document is changed to a plausible value: the
+  minor radius 1.55 of the equilibrium replaced by its half-height 1.6 in the
+  grid angle (`equilibrium-theta-radius`) or in a derivative
+  (`equilibrium-dr-radius`), the weights 0.3 and 0.7 of the source swapped
+  (`equilibrium-profile-weights`), the regularisation of the coil fit ten times
+  larger (`equilibrium-regularisation`), the factor 1/2 of the charge term of
+  Kerr–Newman dropped (`ricci-charge-term`), and the learning rate of the iris
+  regression 0.05 instead of 0.5 (`iris-rate`).
+* **Two errors** (`category: two`): an index error that the checks find, and a
+  numeral only the oracle finds, in one document (`softmax-index-and-rate`,
+  `rk4-index-and-step`, `equilibrium-kind-and-profile`). A repair that stops at
+  the error the checks point to fails.
+
+`probe` on 2026-12-05 ([`probe_constants.json`](tasks/results/probe_constants.json)):
+the six constants are found only by the oracle in all three forms; in the three
+tasks with two errors the index error is found first (by the translator in the
+document, at run time in xarray, by the declarations in condition C), and the
+second error is one that only the oracle finds.
+
 ## Let a model repair a task
 
 `loop.py` gives a model one task under one condition of the plan's first
@@ -343,6 +371,46 @@ were offered too (the first trial wrote 234,658 tokens to the cache; with it,
 SCH_PYTHON=/path/to/xarray-venv/bin/python /path/to/agent-venv/bin/python \
     harness/loop.py run rename-typo --condition E --model agent:claude-opus-5-5 --out /tmp/trial-a
 ```
+
+### First trials (2026-12-05)
+
+One trial per task and condition, through the Agent SDK at effort `medium`
+([`pilot_2026-12-05.json`](tasks/results/pilot_2026-12-05.json)); a cell is a
+single trial, so the counts show where to look, not differences that hold:
+
+| Model | Tasks | B | C | E | F |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.5 | 7 of the first 30 | 6/7 | 7/7 | 7/7 | 7/7 |
+| Claude Sonnet 5.5 | the same 7 | 7/7 | 7/7 | 7/7 | 7/7 |
+| Claude Haiku 5.5 | all 39 | 29/38 | 36/38 | 32/39 | 39/39 |
+
+`einstein-height` cannot be written in xarray, so B and C have 38 tasks. What the
+trials show:
+
+* Of the first 30 tasks, Haiku fails only the three where a number is wrong
+  (`softmax-numeral`, `softmax-iterations`, `equilibrium-iterations`), and only
+  without the oracle (B and E). With it (C and F) it repairs all three. The other
+  failures are in the new tasks: the wrong constants and the second of two
+  errors, again mostly in B and E.
+* Without the oracle, a failed trial either stops after searching (up to 30
+  tool calls and six minutes) or submits a repair of the wrong statement. With
+  it, Haiku also failed twice (`equilibrium-profile-weights`,
+  `equilibrium-kind-and-profile` in C): `verify` told it the result was wrong,
+  and it stopped after 30 or more tool calls without finding the statement.
+* With the oracle the models seldom run the program themselves: on average 0.1
+  to 0.6 runs a trial in C and F, against 1.1 to 2.1 in B and E.
+* The document's prose can carry the answer. `equilibrium-profile-weights` is
+  repaired in E because the text above the equations states the profile as
+  `(0.3R/3 + 0.7·3/R)`; the program in B and C has no such text, and Haiku fails
+  it in both (in C after ten calls of `verify`). This is part of what a document
+  is, but it is not the checks.
+* TASK.md can carry the answer too: the purpose of the oscillator names the step
+  h = 0.1, so `rk4-index-and-step` and `rk4-numeral` can be repaired from it.
+* In B, Opus failed `rk4-transpose` while Haiku and Sonnet passed it. In xarray
+  the transposed read gives the base result, so no run can tell the versions
+  apart; the grade compares text, so a model is graded on a change it cannot
+  observe. The four index-order tasks need another grade in B and C, or should
+  be left out there.
 
 A refused request is recorded as a refusal and not answered by another model,
 so that a trial is one model's work; `--fallbacks` lets the API fall back.

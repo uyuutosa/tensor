@@ -559,6 +559,192 @@
    ],
    "note": "the update of the plasma current is moved after the Picard loop, so the loop repeats one step",
    "python": []
+  },
+  {
+   "id": "equilibrium-theta-radius",
+   "base": "equilibrium",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f61",
+     "body": "\\theta_{r}=\\arccos\\frac{R_{r}-3}{1.6}"
+    }
+   ],
+   "note": "the poloidal angle of the grid uses the half-height 1.6 instead of the minor radius 1.55",
+   "python": [
+    {
+     "id": "f61",
+     "code": "theta = np.arccos((R - 3) / 1.6)"
+    }
+   ]
+  },
+  {
+   "id": "equilibrium-dr-radius",
+   "base": "equilibrium",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f68",
+     "body": "U_{k,r,z}=\\sum_{a,b}\\frac{m_{a}\\sin{\\left(m_{a}\\phi_{k}\\right)}}{1.6\\sin{\\phi_{k}}}\\mathrm{Ch}_{a,r}\\cos{\\left(n_{b}\\varphi_{k}\\right)}\\Lambda_{b,z}"
+    }
+   ],
+   "note": "the radial derivative of the basis divides by the half-height 1.6 instead of the minor radius 1.55",
+   "python": [
+    {
+     "id": "f68",
+     "code": "U = (m * np.sin(m * phi) / (1.6 * np.sin(phi)) * Ch * np.cos(n * varphi) * Lam).sum((\"a\", \"b\"))"
+    }
+   ]
+  },
+  {
+   "id": "equilibrium-profile-weights",
+   "base": "equilibrium",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f109",
+     "body": "E_{p,q}=w_{p}v_{q}\\sum_{r,z}\\delta_{p,r}\\Delta_{q,z}\\left(\\frac{0.7R_{r}}{3}+\\frac{0.3\\cdot3}{R_{r}}\\right)\\Theta_{r,z}\\sqrt{\\Theta_{r,z}}"
+    }
+   ],
+   "note": "the pressure and current weights of the source (0.3 and 0.7) are swapped",
+   "python": [
+    {
+     "id": "f109",
+     "code": "E = w * v * (delta * Delta * (0.7 * R / 3 + 0.3 * 3 / R) * Theta * np.sqrt(Theta)).sum((\"r\", \"z\"))"
+    }
+   ]
+  },
+  {
+   "id": "equilibrium-regularisation",
+   "base": "equilibrium",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f82",
+     "body": "N_{c,d}=\\sum_{e}M_{e,c}\\mathrm{Md}_{e,d}+0.001\\epsilon_{c,d}"
+    }
+   ],
+   "note": "the regularisation of the coil fit is ten times too large",
+   "python": [
+    {
+     "id": "f82",
+     "code": "N = (M * Md).sum(\"e\") + 0.001 * epsilon"
+    }
+   ]
+  },
+  {
+   "id": "ricci-charge-term",
+   "base": "ricci_charged",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f28",
+     "body": "H_{n,o,c,g}=\\frac{M r_{n,o,c,g}y_{n,o,c,g}-Q Q y_{n,o,c,g}}{y_{n,o,c,g}y_{n,o,c,g}+a a z_{n,o,c,g}z_{n,o,c,g}}"
+    }
+   ],
+   "note": "the charge term of the Kerr-Schild function lacks its factor 1/2",
+   "python": [
+    {
+     "id": "f28",
+     "code": "H = (M * r * y - Q * Q * y) / (y * y + a * a * z * z)"
+    }
+   ]
+  },
+  {
+   "id": "iris-rate",
+   "base": "iris",
+   "category": "constant",
+   "edits": [
+    {
+     "id": "f7",
+     "body": "\\eta\\leftarrow0.05"
+    }
+   ],
+   "note": "learning rate 0.05 instead of 0.5",
+   "python": [
+    {
+     "id": "f7",
+     "code": "eta = 0.05"
+    }
+   ]
+  },
+  {
+   "id": "softmax-index-and-rate",
+   "base": "softmax_regression",
+   "category": "two",
+   "edits": [
+    {
+     "id": "f8",
+     "body": "z_{n,c}=\\sum_{f}X_{n,f}W_{f,n}+b_{c}"
+    },
+    {
+     "id": "f6",
+     "body": "\\eta\\leftarrow0.02"
+    }
+   ],
+   "note": "an index error the checks find, and a learning rate only the oracle finds",
+   "python": [
+    {
+     "id": "f8",
+     "code": "z = (X * W.rename(c=\"n\")).sum(\"f\") + b"
+    },
+    {
+     "id": "f6",
+     "code": "eta = 0.02"
+    }
+   ]
+  },
+  {
+   "id": "rk4-index-and-step",
+   "base": "runge_kutta_oscillator",
+   "category": "two",
+   "edits": [
+    {
+     "id": "f11",
+     "body": "Y_{l}=x_{l}+h\\sum_{m}a_{m,s}K_{m,l}"
+    },
+    {
+     "id": "f6",
+     "body": "h\\leftarrow0.01"
+    }
+   ],
+   "note": "an index error the checks find, and a step size only the oracle finds",
+   "python": [
+    {
+     "id": "f11",
+     "code": "Y = x + h * (a.isel(m=s) * K).sum(\"m\")"
+    },
+    {
+     "id": "f6",
+     "code": "h = 0.01"
+    }
+   ]
+  },
+  {
+   "id": "equilibrium-kind-and-profile",
+   "base": "equilibrium",
+   "category": "two",
+   "edits": [
+    {
+     "id": "f77",
+     "body": "M_{e,c}=\\sum_{r,z}L_{e,r,c}H_{r,z,c}"
+    },
+    {
+     "id": "f109",
+     "body": "E_{p,q}=w_{p}v_{q}\\sum_{r,z}\\delta_{p,r}\\Delta_{q,z}\\left(\\frac{0.7R_{r}}{3}+\\frac{0.3\\cdot3}{R_{r}}\\right)\\Theta_{r,z}\\sqrt{\\Theta_{r,z}}"
+    }
+   ],
+   "note": "an index error the checks find, and swapped source weights only the oracle finds",
+   "python": [
+    {
+     "id": "f77",
+     "code": "M = (L.rename(z=\"c\") * H).sum((\"r\", \"z\"))"
+    },
+    {
+     "id": "f109",
+     "code": "E = w * v * (delta * Delta * (0.7 * R / 3 + 0.3 * 3 / R) * Theta * np.sqrt(Theta)).sum((\"r\", \"z\"))"
+    }
+   ]
   }
  ],
  "excluded": [
