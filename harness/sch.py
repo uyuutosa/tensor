@@ -210,7 +210,14 @@ def check(p, lines, implicit, keep=None):
 def cmd_check(args):
     p, lines = read_doc(args.doc)
     if is_program(p):
-        out({"doc": p.name, **program_check(p, lines)})
+        if not args.contract:
+            out({"doc": p.name, **program_check(p, lines)})
+        # Condition C: the checks of the document, made while the program runs.
+        t0 = time.time()
+        res = program_exec(p, lines, args.timeout, contract=True)
+        ok = res["ok"] or res.get("stage") == "run"  # an exception is a run failure, not a broken check
+        out({"doc": p.name, "ok": ok, "seconds": round(time.time() - t0, 3),
+             "diagnostics": [] if ok else res["diagnostics"]})
     res, _ = check(p, lines, args.implicit_renames)
     res["doc"] = p.name
     out(res)
@@ -461,14 +468,39 @@ def program_edit(p, lines, args):
     out({"ok": True, "doc": dest.name, "id": args.id, "before": before, "after": body, "line_shift": 0})
 
 
+def program_contract(doc, dlines):
+    """What the document declares, for the checks of condition C: the indices of each
+    statement's target (heights dropped, the indices of enclosing loops removed) and
+    the kind of each index."""
+    pairs = formulas_with_ids(dlines)
+    by_line = {f.line_no: fid for fid, f in pairs}
+    statements, kinds, loops = {}, {}, []
+    for s in classify([f for _, f in pairs]):
+        loops = [(d, x) for d, x in loops if d < s.depth]
+        if s.kind == "loop":
+            loops.append((s.depth, s.letter))
+        elif s.kind == "kind":
+            kinds.update({n: s.rhs for n in s.uses})
+        elif s.target is not None and s.kind in ("load", "fill", "equation", "update"):
+            iterated = {x for _, x in loops}
+            statements[by_line[s.line]] = [lb.lstrip("^_") for lb in (s.target.labels or [])
+                                           if lb.lstrip("^_") not in iterated]
+    return {"document": str(doc.relative_to(ROOT)), "statements": statements, "kinds": kinds}
+
+
 def program_run(p, lines, args):
+    out(program_exec(p, lines, args.timeout, getattr(args, "contract", False), args.out))
+
+
+def program_exec(p, lines, timeout, contract=False, out_dir=None):
+    """Run a program in a scratch directory; with contract, under the checks of its document."""
     doc = program_document(p, lines)
     dlines = doc.read_text(encoding="utf-8").splitlines(keepends=True)
     loads = {s.path for s in classify(extract_formulas(dlines)) if s.kind == "load"}
     res = {"doc": p.name, **program_check(p, lines)}
     if not res["ok"]:
         res["stage"] = "check"
-        out(res)
+        return res
     with tempfile.TemporaryDirectory(prefix="sch-run-") as d:
         work = Path(d) / "doc"
         work.mkdir()
@@ -483,28 +515,40 @@ def program_run(p, lines, args):
         prog.write_text("".join(lines), encoding="utf-8")
         results = Path(d) / "results"
         env = dict(os.environ, PYTHONPATH=str(HERE / "baseline"))
+        cmd = [PYTHON, prog.name, str(results)]
+        if contract:
+            cfile = Path(d) / "contract.json"
+            cfile.write_text(json.dumps(program_contract(doc, dlines)))
+            cmd = [PYTHON, str(HERE / "baseline" / "xr_check.py"), str(prog), str(cfile), str(results)]
         t0 = time.time()
         try:
-            r = subprocess.run([PYTHON, prog.name, str(results)], cwd=work, capture_output=True, text=True,
-                               timeout=args.timeout, env=env)
+            r = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
             res.update(ok=False, stage="run", diagnostics=[{"stage": "run", "code": "TIMEOUT", "rule": "budget",
-                                                             "message": f"did not finish in {args.timeout} s"}])
-            out(res)
+                                                             "message": f"did not finish in {timeout} s"}])
+            return res
         res["run_seconds"] = round(time.time() - t0, 3)
         res["scalars"] = {m.group(1): float(m.group(2)) for ln in r.stdout.splitlines()
                           if (m := SCALAR_RE.match(ln.strip()))}
         files = {f.name: f.read_text() for f in sorted(list(results.glob("*.csv")) +
                                                       [x for x in work.glob("*.csv") if x.name not in loads])}
-        if args.out:
-            Path(args.out).mkdir(parents=True, exist_ok=True)
+        if out_dir:
+            Path(out_dir).mkdir(parents=True, exist_ok=True)
             for name, text in files.items():
-                (Path(args.out) / name).write_text(text)
+                (Path(out_dir) / name).write_text(text)
         res["files"] = sorted(files)
         res["file_stats"] = {name: _stats(text) for name, text in files.items()}
         res["file_values"] = {name: v for name, text in files.items() if len(v := _values(text)) <= 256}
         if r.returncode:
             err = r.stderr.strip()
+            broken = [ln[len("SCH-CONTRACT "):] for ln in err.splitlines() if ln.startswith("SCH-CONTRACT ")]
+            if broken:
+                dg = json.loads(broken[-1])
+                fid = dg.get("id")
+                code = next((c for f, _, c in program_statements(lines) if f == fid), None)
+                res.update(ok=False, stage="contract", diagnostics=[{
+                    "stage": "contract", "rule": "document", "formula": code, **dg}])
+                return res
             frames = re.findall(r'File "(?:[^"]*/)?' + re.escape(p.name) + r'", line (\d+)', err)
             line = int(frames[-1]) if frames else None
             fid, code = _program_at(lines, line) if line else (None, None)
@@ -516,7 +560,7 @@ def program_run(p, lines, args):
                                                              "line": line, "id": fid, "formula": code,
                                                              "names": _quoted(msg), "exception": exc,
                                                              "message": msg[-400:]}])
-        out(res)
+        return res
 
 
 def main():
@@ -524,11 +568,15 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("structure"); s.add_argument("doc"); s.set_defaults(f=cmd_structure)
     c = sub.add_parser("check"); c.add_argument("doc"); c.add_argument("--implicit-renames", action="store_true")
+    c.add_argument("--contract", action="store_true",
+                   help="a Python program: run it under its document's declarations (condition C)")
+    c.add_argument("--timeout", type=float, default=600)
     c.set_defaults(f=cmd_check)
     e = sub.add_parser("edit"); e.add_argument("doc"); e.add_argument("--id", required=True)
     e.add_argument("--body", required=True); e.add_argument("--out", required=True); e.set_defaults(f=cmd_edit)
     r = sub.add_parser("run"); r.add_argument("doc"); r.add_argument("--timeout", type=float, default=600)
     r.add_argument("--out", help="also copy the result files here"); r.add_argument("--implicit-renames", action="store_true")
+    r.add_argument("--contract", action="store_true", help="a Python program: run it under its document's declarations")
     r.set_defaults(f=cmd_run)
     v = sub.add_parser("verify"); v.add_argument("run"); v.add_argument("oracle"); v.set_defaults(f=cmd_verify)
     a = ap.parse_args()

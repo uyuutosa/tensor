@@ -13,7 +13,9 @@ is the base document's own formula, and the oracle is the base document's.
     tasks.py grade TASK DOC               run DOC, verify it with the task's oracle,
                                           and say which formulas differ from the base
     tasks.py probe [--only ID ...]        for every task: what catches the error
-                                          (translator, compiler, run, oracle, nothing)
+                                          (translator, compiler, run, oracle, nothing);
+                                          with --form xarray --contract, the checks of
+                                          condition C come first
 
 Each command takes ``--form``: ``document`` (the LyX document, the default) or
 ``xarray``, the baseline of the comparison: the same computation written as a
@@ -172,6 +174,8 @@ def cmd_grade(args):
 
 
 def cmd_probe(args):
+    if args.contract and args.form != "xarray":
+        fail("--contract applies to --form xarray: the documents are checked against their declarations anyway")
     bases, tasks = load_spec()
     ids = args.only or list(tasks)
     base_runs = {}
@@ -190,7 +194,7 @@ def cmd_probe(args):
         with tempfile.TemporaryDirectory(prefix="tasks-probe-") as d:
             doc = build(t, base, Path(d) / "doc", args.form)
             row = {"task": tid, "base": t["base"], "category": t["category"], "mutated": sorted(mutated)}
-            chk = sch("check", doc)
+            chk = sch("check", doc, *(["--contract", "--timeout", args.timeout] if args.contract else []))
             row["check_seconds"] = chk.get("seconds")
             if not chk.get("ok"):
                 dg = chk["diagnostics"][0]
@@ -239,7 +243,8 @@ def cmd_probe(args):
     summary = {}
     for r in rows:
         summary.setdefault(r["caught_by"], []).append(r["task"])
-    res = {"ok": True, "form": args.form, "tasks": len(rows), "summary": summary, "rows": rows}
+    res = {"ok": True, "form": args.form, "contract": args.contract, "tasks": len(rows), "summary": summary,
+           "rows": rows}
     if args.out:
         Path(args.out).write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n")
     out(res)
@@ -254,7 +259,10 @@ def main():
     g = sub.add_parser("grade"); g.add_argument("task"); g.add_argument("doc")
     g.add_argument("--timeout", default="600"); g.set_defaults(f=cmd_grade)
     p = sub.add_parser("probe"); p.add_argument("--only", nargs="*"); p.add_argument("--timeout", default="600")
-    p.add_argument("--out", help="also write the result here"); p.set_defaults(f=cmd_probe)
+    p.add_argument("--out", help="also write the result here")
+    p.add_argument("--contract", action="store_true",
+                   help="with --form xarray: check each program under its document's declarations (condition C)")
+    p.set_defaults(f=cmd_probe)
     for sp in (m, g, p):
         sp.add_argument("--form", choices=("document", "xarray"), default="document",
                        help="the LyX document (default) or the xarray baseline program")
