@@ -115,8 +115,8 @@ TEST_CASE("ct: unary minus, subtraction, scalars, \\frac and \\sqrt") {
     CHECK(r[1] == doctest::Approx(1.0));
     auto s = R"(s_i = 0.5 \cdot a_i)"_tex(bind<"a">(a));
     CHECK(s[2] == doctest::Approx(4.5));
-    // GELU, tanh approximation (Hendrycks & Gimpel 2016).
-    auto g = R"(g_i = 0.5 a_i (1 + \tanh{0.7978845608 (a_i + 0.044715 a_i a_i a_i)}))"_tex(bind<"a">(a));
+    // GELU, tanh approximation (Hendrycks & Gimpel 2016); sqrt(2/pi) to the six decimal places kept.
+    auto g = R"(g_i = 0.5 a_i (1 + \tanh{0.797885 (a_i + 0.044715 a_i a_i a_i)}))"_tex(bind<"a">(a));
     CHECK(g[0] == doctest::Approx(0.841192).epsilon(1e-5));
 }
 
