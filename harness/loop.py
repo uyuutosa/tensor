@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """loop — give a model a repair task, let it work through the harness, grade what it hands in.
 
-    loop.py run TASK --condition B|C|E|F [--model claude-opus-5-5] [--effort medium]
+    loop.py run TASK --condition B|C|E|F|G|H [--model claude-opus-5-5] [--effort medium]
                      [--max-turns 30] [--out DIR]
 
 The conditions of the first pilot (the plan's B, C, E, F):
@@ -12,12 +12,16 @@ The conditions of the first pilot (the plan's B, C, E, F):
        diagnostics), and the task's oracle during the search
     E  the LyX document; the translator's and compiler's structured diagnostics
     F  E and the task's oracle during the search
+    G  E with the bare document: the prose that states a value some task changes is
+       cut (``tasks.py make --bare``); the same as E for a base without such prose
+    H  F with the bare document
 
 The model works only through tools that answer in JSON (read a file, the
-statements, replace one statement, check, run, and in C and F verify against the
-oracle); it has no shell. The oracle file and the right formula are never in its
-directory. When it submits, or runs out of turns, the candidate is graded by
-``tasks.py grade`` with the same oracle in every condition.
+statements, replace one statement, nest one deeper or shallower, check, run,
+and in C and F verify against the oracle); it has no shell. The oracle file and
+the right formula are never in its directory. When it submits, or runs out of
+turns, the candidate is graded by ``tasks.py grade`` with the same oracle in every
+condition.
 
 ``--model replay:FILE`` replays the tool calls listed in FILE (a JSON list of
 ``{"name": ..., "input": {...}}``) instead of calling a model, to check the loop
@@ -46,6 +50,8 @@ CONDITIONS = {
     "C": {"form": "xarray", "contract": True, "oracle": True},
     "E": {"form": "document", "contract": False, "oracle": False},
     "F": {"form": "document", "contract": False, "oracle": True},
+    "G": {"form": "document", "contract": False, "oracle": False, "bare": True},
+    "H": {"form": "document", "contract": False, "oracle": True, "bare": True},
 }
 
 # USD per million tokens (input, output), for the cost column; cache reads at 0.05x input.
@@ -78,12 +84,18 @@ def tool_specs(cond):
                                              "TASK.md, a data file).",
          "input_schema": {**obj, "properties": {"path": {"type": "string"}}, "required": ["path"]}},
         {"name": "statements", "description": "The statements of the document or program, each with its id "
-                                              "(f1, f2, ...), line and text.",
+                                              "(f1, f2, ...), line, depth (how many loops enclose it) and text.",
          "input_schema": {**obj, "properties": {}, "required": []}},
         {"name": "edit", "description": "Replace the statement with this id by new text (one line of LaTeX for a "
                                         "document, one line of Python for a program). The id stays the same.",
          "input_schema": {**obj, "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
                           "required": ["id", "text"]}},
+        {"name": "move", "description": "Nest the statement with this id deeper or shallower: depth 0 is the top "
+                                        "level, each enclosing loop adds 1. Its text and its place in the order stay "
+                                        "the same. A loop's body ends at the first statement that is not deeper "
+                                        "than the loop.",
+         "input_schema": {**obj, "properties": {"id": {"type": "string"}, "depth": {"type": "integer"}},
+                          "required": ["id", "depth"]}},
         {"name": "check", "description": CHECK_DOC[cond_key(cond)],
          "input_schema": {**obj, "properties": {}, "required": []}},
         {"name": "run", "description": "Run the document or program and report printed scalars, result files "
@@ -111,6 +123,8 @@ CHECK_DOC = {
     "E": "Translate and compile the document; the index checks of every equation. Structured diagnostics.",
     "F": "Translate and compile the document; the index checks of every equation. Structured diagnostics.",
 }
+CHECK_DOC["G"] = CHECK_DOC["E"]
+CHECK_DOC["H"] = CHECK_DOC["F"]
 
 
 class Work:
@@ -118,7 +132,7 @@ class Work:
 
     def __init__(self, task, cond, dest, timeout):
         self.task, self.cond, self.dest, self.timeout = task, cond, dest, timeout
-        r = call(TASKS, "make", task, "--form", cond["form"], "--out", dest)
+        r = call(TASKS, "make", task, "--form", cond["form"], "--out", dest, *(["--bare"] if cond.get("bare") else []))
         if not r.get("ok"):
             fail(f"make: {r.get('error')}")
         self.doc = Path(r["doc"])
@@ -134,9 +148,11 @@ class Work:
         if name == "statements":
             s = call(SCH, "structure", self.doc)
             return {"ok": s.get("ok", False), "statements": [
-                {k: st[k] for k in ("id", "line", "body") if k in st} for st in s.get("statements", [])]}
+                {k: st[k] for k in ("id", "line", "depth", "body") if k in st} for st in s.get("statements", [])]}
         if name == "edit":
             return call(SCH, "edit", self.doc, "--id", inp["id"], "--body", inp["text"], "--out", self.doc)
+        if name == "move":
+            return call(SCH, "move", self.doc, "--id", inp["id"], "--depth", inp["depth"], "--out", self.doc)
         if name == "check":
             if self.cond["contract"]:
                 return call(SCH, "check", self.doc, "--contract", "--timeout", self.timeout)
@@ -212,6 +228,95 @@ class Replay:
         return NS(content=content, stop_reason="tool_use", usage=None, model="replay")
 
 
+class Agent:
+    """Claude through the Claude Agent SDK, by way of agentic-fabric's adapter.
+
+    The SDK runs the tool loop itself, through the Claude Code CLI and its sign-in. The model sees
+    the system prompt and the tools below and nothing else: no built-in tools (``tools=[]``), and
+    no settings, CLAUDE.md or hooks from the machine (``setting_sources=[]``).
+    """
+
+    def __init__(self, model, effort):
+        self.model, self.effort, self.seen = model, effort, None
+
+    def run(self, work, system, prompt, specs, max_turns):
+        import asyncio
+
+        from agentic_fabric.adapters.claude_sdk import ClaudeSDKAgentClientAdapter
+        from agentic_fabric.ports.agent_client import AgentSpec
+        from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage, TextBlock, ToolUseBlock, tool
+
+        answers, state = [], {"submitted": False}
+
+        def make(spec):
+            name = spec["name"]
+
+            @tool(name, spec["description"], spec["input_schema"])
+            async def handler(inp):
+                if state["submitted"]:
+                    ans = {"ok": False, "error": "the repair was already submitted; the task is over"}
+                elif name == "submit":
+                    state["submitted"] = True
+                    ans = {"ok": True, "submitted": True}
+                else:
+                    ans = await asyncio.to_thread(work.run_tool, name, inp)
+                answers.append(ans)
+                return {"content": [{"type": "text", "text": json.dumps(ans)[:30000]}],
+                        **({"is_error": True} if ans.get("ok") is False else {})}
+            return handler
+
+        tools = [make({k: v for k, v in s.items() if k != "strict"}) for s in specs]
+        spec = AgentSpec(name="repair", instructions=system, model_id=self.model, tools=tools,
+                         default_options={"tools": [], "setting_sources": [], "strict_mcp_config": True,
+                                          "max_turns": max_turns,
+                                          "cwd": str(work.dest), "effort": self.effort})
+        handle = ClaudeSDKAgentClientAdapter(mode="query").get_or_create_agent(spec)
+        turns, result, t = [], None, [time.time()]
+
+        async def go():
+            nonlocal result
+            async for m in await handle.run(prompt, stream=True):
+                if isinstance(m, AssistantMessage):
+                    turns.append({"model_seconds": round(time.time() - t[0], 3), "served_by": m.model,
+                                  "stop_reason": m.stop_reason,
+                                  "text": " ".join(b.text for b in m.content if isinstance(b, TextBlock))[:2000],
+                                  "calls": [{"name": b.name.split("__")[-1], "input": b.input}
+                                            for b in m.content if isinstance(b, ToolUseBlock)]})
+                    t[0] = time.time()
+                elif isinstance(m, ResultMessage):
+                    result = m
+                elif isinstance(m, SystemMessage) and m.subtype == "init":
+                    self.seen = sorted(m.data.get("tools", []))
+
+        asyncio.run(go())
+        ours = {f"mcp__repair__{s['name']}" for s in specs}
+        if self.seen is None:
+            fail("the SDK did not report which tools the model was offered")
+        if set(self.seen) != ours:
+            fail(f"the model was offered other tools than the harness's: {sorted(set(self.seen) - ours)}")
+        k = 0
+        for turn in turns:
+            for c in turn["calls"]:
+                c["answer"] = answers[k] if k < len(answers) else None
+                k += 1
+        turns = [tr for tr in turns if tr["calls"] or tr["text"]]
+        u = (result.usage if result else None) or {}
+        usage = {"input": u.get("input_tokens", 0), "output": u.get("output_tokens", 0),
+                 "cache_read": u.get("cache_read_input_tokens", 0),
+                 "cache_write": u.get("cache_creation_input_tokens", 0)}
+        if state["submitted"]:
+            stop = "submitted"
+        elif result is None:
+            stop = "no result"
+        elif result.subtype == "error_max_turns":
+            stop = "turn budget"
+        elif result.stop_reason == "refusal":
+            stop = "refusal"
+        else:
+            stop = "no tool call" if result.subtype == "success" else result.subtype
+        return turns, usage, state["submitted"], stop, (result.total_cost_usd if result else None)
+
+
 def blocks(content):
     """The response content as plain dicts, to send back and to record."""
     res = []
@@ -230,8 +335,12 @@ def trial(args):
     if args.condition not in CONDITIONS:
         fail(f"condition is one of {', '.join(CONDITIONS)}")
     cond = CONDITIONS[args.condition]
-    model = (Replay(args.model[len("replay:"):]) if args.model.startswith("replay:")
-             else Claude(args.model, args.effort, args.fallbacks))
+    if args.model.startswith("replay:"):
+        model = Replay(args.model[len("replay:"):])
+    elif args.model.startswith("agent:"):
+        model = Agent(args.model[len("agent:"):], args.effort)
+    else:
+        model = Claude(args.model, args.effort, args.fallbacks)
     dest = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="loop-"))
     if dest.exists() and any(dest.iterdir()):
         fail(f"{dest} is not empty")
@@ -243,7 +352,11 @@ def trial(args):
                  f"\nThe {what} is `{work.doc.name}`. The tools act on it."}]
     turns, usage, t0, submitted, stop = [], {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}, \
         time.time(), False, None
-    for _ in range(args.max_turns):
+    agent_cost = None
+    if isinstance(model, Agent):
+        turns, usage, submitted, stop, agent_cost = model.run(work, system, messages[0]["content"], tools,
+                                                              args.max_turns)
+    for _ in range(0 if isinstance(model, Agent) else args.max_turns):
         t1 = time.time()
         resp = model.step(system, messages, tools)
         u = getattr(resp, "usage", None)
@@ -278,18 +391,22 @@ def trial(args):
             stop = "submitted"
             break
     else:
-        stop = "turn budget"
+        if not isinstance(model, Agent):
+            stop = "turn budget"
     grade = call(TASKS, "grade", args.task, work.doc, "--form", cond["form"], "--timeout", args.timeout)
     price = PRICES.get(getattr(model, "model", ""))
     cost = (None if price is None else round(
         (usage["input"] * price[0] + usage["cache_write"] * price[0] * 1.25 + usage["cache_read"] * price[0] * 0.1
          + usage["output"] * price[1]) / 1e6, 4))
+    if agent_cost is not None:
+        cost = round(agent_cost, 4)  # the CLI's estimate at API prices, whatever the sign-in is billed as
     res = {"ok": True, "task": args.task, "condition": args.condition, "model": getattr(model, "model", None),
            "effort": None if isinstance(model, Replay) else args.effort, "stop": stop, "submitted": submitted,
            "passed": bool(grade.get("passed")), "restores_base": grade.get("restores_base"),
            "differs_from_base": grade.get("differs_from_base"), "turns": len(turns),
            "tool_calls": sum(len(t["calls"]) for t in turns), "tokens": usage, "cost_usd": cost,
-           "seconds": round(time.time() - t0, 3), "grade": grade, "trace": turns}
+           "seconds": round(time.time() - t0, 3),
+           **({"tools_offered": model.seen} if isinstance(model, Agent) else {}), "grade": grade, "trace": turns}
     (dest / "trial.json").write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n")
     out(res)
 
@@ -300,7 +417,8 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("task")
     r.add_argument("--condition", required=True, choices=sorted(CONDITIONS))
-    r.add_argument("--model", default="claude-opus-5-5", help="a model id, or replay:FILE")
+    r.add_argument("--model", default="claude-opus-5-5", help="a model id (the API), agent:MODEL (the Claude Agent SDK, through "
+                        "agentic-fabric and Claude Code's sign-in), or replay:FILE")
     r.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--fallbacks", action="store_true",
                    help="let the API answer a refused request with another model (off: a trial is one model)")

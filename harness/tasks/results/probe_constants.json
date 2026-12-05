@@ -1,0 +1,647 @@
+{
+ "date": "2026-12-05",
+ "tasks": [
+  "equilibrium-theta-radius",
+  "equilibrium-dr-radius",
+  "equilibrium-profile-weights",
+  "equilibrium-regularisation",
+  "ricci-charge-term",
+  "iris-rate",
+  "softmax-index-and-rate",
+  "rk4-index-and-step",
+  "equilibrium-kind-and-profile"
+ ],
+ "document": {
+  "ok": true,
+  "form": "document",
+  "contract": false,
+  "tasks": 9,
+  "summary": {
+   "oracle": [
+    "equilibrium-theta-radius",
+    "equilibrium-dr-radius",
+    "equilibrium-profile-weights",
+    "equilibrium-regularisation",
+    "ricci-charge-term",
+    "iris-rate"
+   ],
+   "translate": [
+    "softmax-index-and-rate",
+    "rk4-index-and-step",
+    "equilibrium-kind-and-profile"
+   ]
+  },
+  "rows": [
+   {
+    "task": "equilibrium-theta-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f61"
+    ],
+    "check_seconds": 1.452,
+    "run_seconds": 0.023,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.582296
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.228342
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-dr-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f68"
+    ],
+    "check_seconds": 1.432,
+    "run_seconds": 0.022,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.235735
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-profile-weights",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f109"
+    ],
+    "check_seconds": 1.473,
+    "run_seconds": 0.022,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.538483
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.202967
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-regularisation",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f82"
+    ],
+    "check_seconds": 1.482,
+    "run_seconds": 0.022,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.567468
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.237774
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "ricci-charge-term",
+    "base": "ricci_charged",
+    "category": "constant",
+    "mutated": [
+     "f28"
+    ],
+    "check_seconds": 1.44,
+    "run_seconds": 0.007,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "Square.csv:values",
+      "expected": "8 values within atol 0.0 + rtol 2e-05",
+      "got": "worst 1.5e+05 of the tolerance"
+     },
+     {
+      "check": "tensor.csv:values",
+      "expected": "128 values within atol 2e-08 + rtol 0.0",
+      "got": "worst 1.43e+05 of the tolerance"
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "iris-rate",
+    "base": "iris",
+    "category": "constant",
+    "mutated": [
+     "f7"
+    ],
+    "check_seconds": 0.885,
+    "run_seconds": 0.02,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "L",
+      "expected": 0.0662757,
+      "got": 0.244112
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "softmax-index-and-rate",
+    "base": "softmax_regression",
+    "category": "two",
+    "mutated": [
+     "f6",
+     "f8"
+    ],
+    "check_seconds": 0.001,
+    "caught_by": "translate",
+    "code": "RENAME_KIND",
+    "rule": "document",
+    "at": "f8",
+    "located": true,
+    "implicit_renames": "fails at run time"
+   },
+   {
+    "task": "rk4-index-and-step",
+    "base": "runge_kutta_oscillator",
+    "category": "two",
+    "mutated": [
+     "f11",
+     "f6"
+    ],
+    "check_seconds": 0.001,
+    "caught_by": "translate",
+    "code": "RENAME_ORDER",
+    "rule": "document",
+    "at": "f11",
+    "located": true,
+    "implicit_renames": "does not compile"
+   },
+   {
+    "task": "equilibrium-kind-and-profile",
+    "base": "equilibrium",
+    "category": "two",
+    "mutated": [
+     "f109",
+     "f77"
+    ],
+    "check_seconds": 0.003,
+    "caught_by": "translate",
+    "code": "RENAME_KIND",
+    "rule": "document",
+    "at": "f77",
+    "located": true,
+    "implicit_renames": "fails at run time"
+   }
+  ]
+ },
+ "xarray": {
+  "ok": true,
+  "form": "xarray",
+  "contract": false,
+  "tasks": 9,
+  "summary": {
+   "oracle": [
+    "equilibrium-theta-radius",
+    "equilibrium-dr-radius",
+    "equilibrium-profile-weights",
+    "equilibrium-regularisation",
+    "ricci-charge-term",
+    "iris-rate"
+   ],
+   "run": [
+    "softmax-index-and-rate",
+    "rk4-index-and-step",
+    "equilibrium-kind-and-profile"
+   ]
+  },
+  "rows": [
+   {
+    "task": "equilibrium-theta-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f61"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 1.125,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.582296
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.228342
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-dr-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f68"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.523,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.235735
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-profile-weights",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f109"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.471,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.538483
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.202967
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-regularisation",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f82"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.506,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.567468
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.237774
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "ricci-charge-term",
+    "base": "ricci_charged",
+    "category": "constant",
+    "mutated": [
+     "f28"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.295,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "Square.csv:values",
+      "expected": "8 values within atol 0.0 + rtol 2e-05",
+      "got": "worst 1.5e+05 of the tolerance"
+     },
+     {
+      "check": "tensor.csv:values",
+      "expected": "128 values within atol 2e-08 + rtol 0.0",
+      "got": "worst 1.43e+05 of the tolerance"
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "iris-rate",
+    "base": "iris",
+    "category": "constant",
+    "mutated": [
+     "f7"
+    ],
+    "check_seconds": 0.0,
+    "run_seconds": 0.853,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "L",
+      "expected": 0.0662757,
+      "got": 0.244112
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "softmax-index-and-rate",
+    "base": "softmax_regression",
+    "category": "two",
+    "mutated": [
+     "f6",
+     "f8"
+    ],
+    "check_seconds": 0.0,
+    "run_seconds": 0.268,
+    "caught_by": "run",
+    "code": "EXTENT_MISMATCH",
+    "rule": "run time",
+    "at": "f8",
+    "located": true,
+    "exception": "xarray.structure.alignment.AlignmentError"
+   },
+   {
+    "task": "rk4-index-and-step",
+    "base": "runge_kutta_oscillator",
+    "category": "two",
+    "mutated": [
+     "f11",
+     "f6"
+    ],
+    "check_seconds": 0.0,
+    "run_seconds": 0.348,
+    "caught_by": "run",
+    "code": "DIM_MISMATCH",
+    "rule": "run time",
+    "at": "f13",
+    "located": false,
+    "exception": "ValueError"
+   },
+   {
+    "task": "equilibrium-kind-and-profile",
+    "base": "equilibrium",
+    "category": "two",
+    "mutated": [
+     "f109",
+     "f77"
+    ],
+    "check_seconds": 0.001,
+    "run_seconds": 0.413,
+    "caught_by": "run",
+    "code": "EXTENT_MISMATCH",
+    "rule": "run time",
+    "at": "f77",
+    "located": true,
+    "exception": "xarray.structure.alignment.AlignmentError"
+   }
+  ]
+ },
+ "xarray_contract": {
+  "ok": true,
+  "form": "xarray",
+  "contract": true,
+  "tasks": 9,
+  "summary": {
+   "oracle": [
+    "equilibrium-theta-radius",
+    "equilibrium-dr-radius",
+    "equilibrium-profile-weights",
+    "equilibrium-regularisation",
+    "ricci-charge-term",
+    "iris-rate"
+   ],
+   "contract": [
+    "softmax-index-and-rate",
+    "rk4-index-and-step",
+    "equilibrium-kind-and-profile"
+   ]
+  },
+  "rows": [
+   {
+    "task": "equilibrium-theta-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f61"
+    ],
+    "check_seconds": 1.614,
+    "run_seconds": 1.506,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.582296
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.228342
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-dr-radius",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f68"
+    ],
+    "check_seconds": 1.216,
+    "run_seconds": 0.859,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.235735
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-profile-weights",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f109"
+    ],
+    "check_seconds": 0.795,
+    "run_seconds": 0.589,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.538483
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.202967
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "equilibrium-regularisation",
+    "base": "equilibrium",
+    "category": "constant",
+    "mutated": [
+     "f82"
+    ],
+    "check_seconds": 0.65,
+    "run_seconds": 0.539,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "lambda",
+      "expected": 0.565255,
+      "got": 0.567468
+     },
+     {
+      "check": "nu",
+      "expected": 0.235734,
+      "got": 0.237774
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "ricci-charge-term",
+    "base": "ricci_charged",
+    "category": "constant",
+    "mutated": [
+     "f28"
+    ],
+    "check_seconds": 0.349,
+    "run_seconds": 0.318,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "Square.csv:values",
+      "expected": "8 values within atol 0.0 + rtol 2e-05",
+      "got": "worst 1.5e+05 of the tolerance"
+     },
+     {
+      "check": "tensor.csv:values",
+      "expected": "128 values within atol 2e-08 + rtol 0.0",
+      "got": "worst 1.43e+05 of the tolerance"
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "iris-rate",
+    "base": "iris",
+    "category": "constant",
+    "mutated": [
+     "f7"
+    ],
+    "check_seconds": 0.979,
+    "run_seconds": 0.9,
+    "caught_by": "oracle",
+    "failed_checks": [
+     {
+      "check": "L",
+      "expected": 0.0662757,
+      "got": 0.244112
+     }
+    ],
+    "result_differs_from_base": true,
+    "located": null
+   },
+   {
+    "task": "softmax-index-and-rate",
+    "base": "softmax_regression",
+    "category": "two",
+    "mutated": [
+     "f6",
+     "f8"
+    ],
+    "check_seconds": 0.393,
+    "caught_by": "contract",
+    "code": "RENAME_KIND",
+    "rule": "document",
+    "at": "f8",
+    "located": true
+   },
+   {
+    "task": "rk4-index-and-step",
+    "base": "runge_kutta_oscillator",
+    "category": "two",
+    "mutated": [
+     "f11",
+     "f6"
+    ],
+    "check_seconds": 0.362,
+    "caught_by": "contract",
+    "code": "AXIS_SET_MISMATCH",
+    "rule": "document",
+    "at": "f11",
+    "located": true
+   },
+   {
+    "task": "equilibrium-kind-and-profile",
+    "base": "equilibrium",
+    "category": "two",
+    "mutated": [
+     "f109",
+     "f77"
+    ],
+    "check_seconds": 0.345,
+    "caught_by": "contract",
+    "code": "RENAME_KIND",
+    "rule": "document",
+    "at": "f77",
+    "located": true
+   }
+  ]
+ }
+}
