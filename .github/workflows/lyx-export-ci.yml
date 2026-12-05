@@ -332,23 +332,46 @@ jobs:
             python3 harness/sch.py check --contract harness/baseline/$b.py \
               | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['ok'], r"
           done
+          # A swapped index read computes the base result in xarray (axes match by
+          # name), so the order tasks are left out of B and C like einstein-height.
           python3 harness/tasks.py probe --form xarray --only softmax-index rename-typo rk4-transpose einstein-height \
-            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['run', 'oracle', 'nothing', 'not expressible'], r['summary']"
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['run', 'oracle', 'not expressible', 'not expressible'], r['summary']"
           # With the declarations checked (condition C), the typo and the dropped
-          # sum are found at the edited statement; the transpose still is not.
-          python3 harness/tasks.py probe --form xarray --contract --only rename-typo softmax-loss-sum rk4-transpose \
-            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [(x['caught_by'], x.get('code'), x.get('at')) for x in r['rows']] == [('contract', 'RENAME_KIND', 'f10'), ('contract', 'AXIS_SET_MISMATCH', 'f12'), ('nothing', None, None)], r['rows']"
+          # sum are found at the edited statement.
+          python3 harness/tasks.py probe --form xarray --contract --only rename-typo softmax-loss-sum \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [(x['caught_by'], x.get('code'), x.get('at')) for x in r['rows']] == [('contract', 'RENAME_KIND', 'f10'), ('contract', 'AXIS_SET_MISMATCH', 'f12')], r['rows']"
+          # A statement in the wrong loop keeps its declared indices: neither the
+          # compiler nor the declarations find it, only the oracle.
+          python3 harness/tasks.py probe --only rk4-update-in-stage \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['oracle'], r['summary']"
+          python3 harness/tasks.py probe --form xarray --contract --only rk4-update-in-stage \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert [x['caught_by'] for x in r['rows']] == ['oracle'], r['summary']"
           echo "OK: the baseline passes its oracles and its declarations, and the probe sorts its errors"
           # The model loop, driven by replayed tool calls (no model is called):
           # each condition hands in the repair and is graded the same way, and
           # a submission without a repair fails.
-          for c in B C E F; do
+          for c in B C E F G H; do
             form=document; case $c in B|C) form=xarray;; esac
             python3 harness/loop.py run rename-typo --condition $c --model replay:harness/tasks/replay/rename-typo-$form.json \
               --out "$RUNNER_TEMP/loop_$c" \
               | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['stop'] == 'submitted' and r['passed'] and r['restores_base'], r['grade']"
           done
+          # A statement in the wrong loop: moved back with the move tool. In G and
+          # H the oscillator's prose loses "at time 1" (its prose_cuts), and the
+          # repaired bare document still restores every statement of the base.
+          for c in B C E F G H; do
+            form=document; case $c in B|C) form=xarray;; esac
+            python3 harness/loop.py run rk4-update-in-stage --condition $c \
+              --model replay:harness/tasks/replay/rk4-update-in-stage-$form.json --out "$RUNNER_TEMP/place_$c" \
+              | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['stop'] == 'submitted' and r['passed'] and r['restores_base'], r['grade']"
+          done
+          grep -q 'at the end' "$RUNNER_TEMP/place_G/work/"*.lyx
+          ! grep -q 'at time 1' "$RUNNER_TEMP/place_G/work/"*.lyx
+          ! grep -q 'rk4-update-in-stage' "$RUNNER_TEMP/place_G/work/TASK.md"
           echo '[{"name": "submit", "input": {}}]' > "$RUNNER_TEMP/submit.json"
+          python3 harness/loop.py run rk4-update-in-stage --condition E --model "replay:$RUNNER_TEMP/submit.json" \
+            --out "$RUNNER_TEMP/place_none" \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['differs_from_base'] == ['f14'], r"
           python3 harness/loop.py run rename-typo --condition E --model "replay:$RUNNER_TEMP/submit.json" --out "$RUNNER_TEMP/loop_none" \
             | python3 -c "import json,sys; r=json.load(sys.stdin); assert not r['passed'] and r['differs_from_base'] == ['f10'], r"
           echo "OK: the loop grades a repair in every condition"

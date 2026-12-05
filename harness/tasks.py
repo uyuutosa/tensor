@@ -3,13 +3,18 @@
 """tasks — repair tasks built from the executable documents, and their grading.
 
 A task is a document that passes its oracle, with one formula replaced by a
-wrong one (an index typo, a dropped sum, a sign, a numeral, ...). The task
+wrong one (an index typo, a dropped sum, a sign, a numeral, ...) or one
+statement nested in the wrong loop (``moves``: the update of a Runge-Kutta step
+inside the loop over its stages). The task
 set is ``tasks/tasks.json``; the wrong formula is stored there, the right one
 is the base document's own formula, and the oracle is the base document's.
 
     tasks.py list                         the tasks, one line each
     tasks.py make TASK --out DIR          a working copy for a solver: the broken
-                                          document, its data files, TASK.md
+                                          document, its data files, TASK.md;
+                                          with --bare, the document's prose loses
+                                          the sentences that state a value a task
+                                          changes (``prose_cuts`` of its base)
     tasks.py grade TASK DOC               run DOC, verify it with the task's oracle,
                                           and say which formulas differ from the base
     tasks.py probe [--only ID ...]        for every task: what catches the error
@@ -79,10 +84,12 @@ def task_and_base(task_id):
 
 
 def formulas(doc):
+    """Each statement's text and how deep it is nested: a statement in the wrong loop
+    differs from the base as much as a wrong formula does."""
     s = sch("structure", doc)
     if not s.get("ok"):
         fail(f"cannot read {doc}: {s.get('error')}")
-    return {st["id"]: st["body"] for st in s["statements"]}
+    return {st["id"]: (st["body"], st.get("depth", 0)) for st in s["statements"]}
 
 
 def base_source(base, form):
@@ -94,11 +101,27 @@ def edits(task, form):
     """The task's edits for a form, as (id, text); None if the error cannot be written in it."""
     if form == "xarray":
         return None if task.get("python") is None else [(e["id"], e["code"]) for e in task["python"]]
-    return [(e["id"], e["body"]) for e in task["edits"]]
+    return [(e["id"], e["body"]) for e in task.get("edits", [])]
 
 
-def build(task, base, dest, form="document"):
-    """Write the broken document (or program) and the data it reads into dest; return its path."""
+def moves(task):
+    """The task's moves, as (id, depth): a statement nested deeper or shallower than in the base.
+    A depth is the number of enclosing loops in both forms, so one list serves both."""
+    return [(m["id"], m["depth"]) for m in task.get("moves", [])]
+
+
+def mutated_ids(task, form):
+    return {fid for fid, _ in edits(task, form) or []} | {fid for fid, _ in moves(task)}
+
+
+def build(task, base, dest, form="document", bare=False):
+    """Write the broken document (or program) and the data it reads into dest; return its path.
+
+    With ``bare``, the base's ``prose_cuts`` are applied to the copy first: prose that states
+    a value some task changes (the step that ten steps to time 1 imply, the profile written
+    above its statement), so that a repair cannot be read off the text around the statements."""
+    if bare and form != "document":
+        fail("--bare applies to --form document: the programs have no prose")
     todo = edits(task, form)
     if todo is None:
         fail(f"{task['id']}: the error cannot be written in {form}: {task.get('python_why')}")
@@ -116,23 +139,38 @@ def build(task, base, dest, form="document"):
         shutil.copy2(HERE / "baseline" / "xr_io.py", dest / "xr_io.py")
     doc = dest / src.name
     shutil.copy2(src, doc)
+    if bare:
+        text = doc.read_text()
+        for cut in base.get("prose_cuts", []):
+            if text.count(cut["text"]) != 1:
+                fail(f"{task['id']}: a prose cut of its base is not found exactly once: {cut['text'][:60]!r}")
+            if cut["text"].count("Formula") != cut["with"].count("Formula"):
+                # Statements are numbered by their place among the formulas: removing one
+                # renumbers the rest, and the task's edits would land on other statements.
+                fail(f"{task['id']}: a prose cut of its base adds or removes a formula")
+            text = text.replace(cut["text"], cut["with"])
+        doc.write_text(text)
     for fid, text in todo:
         r = sch("edit", doc, "--id", fid, "--body", text, "--out", doc)
         if not r.get("ok"):
             fail(f"{task['id']}: cannot apply the edit to {fid}: {r.get('error')}")
+    for fid, depth in moves(task):
+        r = sch("move", doc, "--id", fid, "--depth", depth, "--out", doc)
+        if not r.get("ok"):
+            fail(f"{task['id']}: cannot move {fid} to depth {depth}: {r.get('error')}")
     return doc
 
 
 def statement(task, base, doc, form="document"):
-    if form == "xarray":
-        return (f"# Repair task {task['id']}\n\n"
-                f"The program `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
-                "One statement of the program is wrong. Change the program so that it computes what it is\n"
-                "meant to compute. The data files and `xr_io.py` are correct and must not be changed.\n")
-    return (f"# Repair task {task['id']}\n\n"
-            f"The document `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
-            "One formula of the document is wrong. Change the document so that it computes what it is\n"
-            "meant to compute. The data files are correct and must not be changed.\n")
+    what = "program" if form == "xarray" else "document"
+    keep = "The data files and `xr_io.py` are" if form == "xarray" else "The data files are"
+    # The heading names no task: a task's id says where its error is (iris-rate, ...).
+    # The count is left open: a task of category "two" has two wrong statements.
+    return ("# Repair task\n\n"
+            f"The {what} `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
+            f"At least one statement of the {what} is wrong, in what it says or in which loop it\n"
+            f"sits. Change the {what} so that it computes what it is meant to compute. {keep}\n"
+            "correct and must not be changed.\n")
 
 
 def cmd_list(args):
@@ -147,7 +185,7 @@ def cmd_make(args):
     dest = Path(args.out)
     if dest.exists() and any(dest.iterdir()):
         fail(f"{dest} is not empty")
-    doc = build(t, base, dest, args.form)
+    doc = build(t, base, dest, args.form, args.bare)
     (dest / "TASK.md").write_text(statement(t, base, doc, args.form))
     out({"ok": True, "task": t["id"], "form": args.form, "doc": str(doc), "statement": str(dest / "TASK.md")})
 
@@ -190,7 +228,7 @@ def cmd_probe(args):
             rows.append({"task": tid, "base": t["base"], "category": t["category"], "caught_by": "not expressible",
                          "why": t.get("python_why")})
             continue
-        mutated = {fid for fid, _ in todo}
+        mutated = mutated_ids(t, args.form)
         with tempfile.TemporaryDirectory(prefix="tasks-probe-") as d:
             doc = build(t, base, Path(d) / "doc", args.form)
             row = {"task": tid, "base": t["base"], "category": t["category"], "mutated": sorted(mutated)}
@@ -255,6 +293,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").set_defaults(f=cmd_list)
     m = sub.add_parser("make"); m.add_argument("task"); m.add_argument("--out", required=True)
+    m.add_argument("--bare", action="store_true",
+                   help="cut the prose that states a value a task changes (the base's prose_cuts)")
     m.set_defaults(f=cmd_make)
     g = sub.add_parser("grade"); g.add_argument("task"); g.add_argument("doc")
     g.add_argument("--timeout", default="600"); g.set_defaults(f=cmd_grade)

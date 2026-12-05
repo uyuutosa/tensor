@@ -95,8 +95,9 @@ found two such oracles, and both were strengthened (2026-12-04):
 ## Make and grade repair tasks
 
 `tasks.py` builds repair tasks from the documents that pass their oracles. A
-task is a base document with one formula replaced by a wrong one; the task set
-is [`tasks/tasks.json`](tasks/tasks.json).
+task is a base document with one formula replaced by a wrong one, or with one
+statement nested in the wrong loop; the task set is
+[`tasks/tasks.json`](tasks/tasks.json).
 
 ```bash
 python3 harness/tasks.py list
@@ -113,7 +114,9 @@ when none do). `probe` records, for every task, what catches the error.
 
 ### What catches each error
 
-The set has 25 tasks on 7 documents. `probe` on 2026-12-04
+The set has 39 tasks on 7 documents: 25 wrong formulas, 5 statements in the
+wrong loop (see *A statement in the wrong loop*), 6 wrong constants and 3 tasks
+with two errors (see *Errors that knowledge does not find*). For the 25, `probe` on 2026-12-04
 ([`tasks/results/probe.json`](tasks/results/probe.json)):
 
 | Caught by | Tasks | Kinds of error |
@@ -225,8 +228,6 @@ in xarray too. The difference is in the 11 the documents refuse before running. 
 against the documents' declarations, the programs find six of them at the
 edited statement, but only by running up to it:
 
-| Task | LyX document | xarray program |
-| --- | --- | --- |
 | Task | LyX document | xarray program | declarations checked |
 | --- | --- | --- | --- |
 | `softmax-index`, `equilibrium-kind` (an index of another kind) | translator | run time, at the statement (sizes differ) | `RENAME_KIND` |
@@ -252,10 +253,75 @@ What this does not show yet:
   translator could choose another idiom; the choices are in `tasks.json`.
 - **The four `order` tasks are not errors in xarray's terms.** Matched by name,
   `A.transpose("j", "l")` is `A`, as `A_{j,l}` was in the documents before the
-  translator refused it. They count what a reader would misread, not a wrong
-  number.
+  translator refused it: the program computes the base result, and no run or
+  check can tell it from the base. Since 2026-12-05 they are left out of the
+  xarray form (`python_why`), like `einstein-height`, so B and C have 34 tasks.
 - **The documents are small and run in seconds,** so an error found at run time
   costs little here; a run time error after hours of a long run would not.
+
+### A statement in the wrong loop
+
+The index checks do not see where a statement sits. While the geodesic paper
+was written, the update of the position was nested in the loop over the twelve
+stages three times; the indices were right, the document compiled, and only the
+conserved quantities showed it. Five tasks make that error: a statement keeps
+its text and is nested one loop deeper or shallower (`moves` in `tasks.json`,
+applied with `sch.py move`).
+
+```bash
+python3 harness/sch.py move lyx-export/fixtures/program/runge_kutta_oscillator.lyx \
+        --id f14 --depth 2 --out /tmp/moved.lyx      # the x update inside the stage loop
+```
+
+In a document the depth is LyX's paragraph depth, in a program the indentation;
+a loop's body ends at the first statement that is not deeper than the loop.
+`grade` compares each statement's depth as well as its text, so a statement in
+the wrong loop differs from the base.
+
+`probe` on 2026-12-04, three ways
+([`probe_placement.json`](tasks/results/probe_placement.json)):
+
+| Task | Moved | LyX document | xarray program | declarations checked | Result |
+| --- | --- | --- | --- | --- | --- |
+| `rk4-update-in-stage` | `f14` 1 → 2 | oracle | oracle | oracle | c = −1.392 (expected 0.540) |
+| `einstein-update-in-stage` | `f13` 1 → 2 | oracle | oracle | oracle | c = −1.392, r = 2.751 (expected 1) |
+| `equilibrium-agm-doubling` | `f46` 1 → 0 | oracle | oracle | oracle | λ = 0.5035 (expected 0.5653) |
+| `equilibrium-newton-step` | `f93` 1 → 0 | oracle | oracle | oracle | λ = 0.9063 |
+| `equilibrium-picard-update` | `f110` 1 → 0 | oracle | oracle | oracle | ν = −0.0328 (expected 0.2357) |
+
+None of the three forms finds them before the oracle: each moved statement
+still gives its target the declared indices, so neither the compiler nor the
+declarations of condition C have anything to object to. The wrong results are
+the same to every printed digit in the three forms, so the error is the same
+error in each. These five tasks are where the oracle during the search
+(conditions C and F) has to do the work.
+
+### Errors that knowledge does not find
+
+The first trials (below) showed that a model repairs most of the 30 tasks above
+from the statements alone: a gradient added instead of subtracted, or an update
+outside its loop, departs from the textbook form, and the model sees it without
+running anything. Two kinds of task are meant to need more:
+
+* **A wrong constant** (`category: constant`): the formula keeps its textbook
+  form and one constant of this document is changed to a plausible value: the
+  minor radius 1.55 of the equilibrium replaced by its half-height 1.6 in the
+  grid angle (`equilibrium-theta-radius`) or in a derivative
+  (`equilibrium-dr-radius`), the weights 0.3 and 0.7 of the source swapped
+  (`equilibrium-profile-weights`), the regularisation of the coil fit ten times
+  larger (`equilibrium-regularisation`), the factor 1/2 of the charge term of
+  Kerr–Newman dropped (`ricci-charge-term`), and the learning rate of the iris
+  regression 0.05 instead of 0.5 (`iris-rate`).
+* **Two errors** (`category: two`): an index error that the checks find, and a
+  numeral only the oracle finds, in one document (`softmax-index-and-rate`,
+  `rk4-index-and-step`, `equilibrium-kind-and-profile`). A repair that stops at
+  the error the checks point to fails.
+
+`probe` on 2026-12-05 ([`probe_constants.json`](tasks/results/probe_constants.json)):
+the six constants are found only by the oracle in all three forms; in the three
+tasks with two errors the index error is found first (by the translator in the
+document, at run time in xarray, by the declarations in condition C), and the
+second error is one that only the oracle finds.
 
 ## Let a model repair a task
 
@@ -269,8 +335,25 @@ in with `tasks.py grade`, the same oracle in every condition:
 | C | xarray program | the document's declarations, structured diagnostics | yes (`verify`) |
 | E | LyX document | translator and compiler, structured diagnostics | no |
 | F | LyX document | translator and compiler, structured diagnostics | yes (`verify`) |
+| G | E with the bare document | as E | no |
+| H | F with the bare document | as F | yes (`verify`) |
 
-The tools are `read_file`, `statements`, `edit` (one statement by id), `check`,
+A document's prose can state what a wrong statement should say: the
+equilibrium writes its profile `(0.3R/3 + 0.7·3/R)` above the statement that
+computes it, and the oscillator's "at time 1" after ten steps gives the step.
+Each base lists such sentences as `prose_cuts` in `tasks.json`, and
+`tasks.py make --bare` replaces them (the profile becomes `f(R)`, "at time 1"
+becomes "at the end"). G and H measure the checks without that prose; for a
+base without cuts they are E and F. A cut keeps every formula, because
+statements are numbered among the formulas: removing one would renumber the
+rest, and a task's edit would land on another statement.
+
+`TASK.md` gives the purpose of the computation and says that at least one
+statement is wrong. It names no task (a task's id, such as `iris-rate`, says
+where the error is) and no value a task changes (the oscillator's step).
+
+The tools are `read_file`, `statements` (with each statement's depth), `edit`
+(one statement by id), `move` (nest one statement deeper or shallower), `check`,
 `run`, `verify` (C and F) and `submit`; there is no shell. The working directory
 holds the broken document or program, its data and `TASK.md`, never the oracle
 or the right formula.
@@ -284,26 +367,140 @@ python3 harness/loop.py run rename-typo --condition E --out /tmp/trial-r \
 The first calls Claude Opus 5.5 at effort `medium` (`--model`, `--effort`) and
 needs credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). The second
 replays a fixed list of tool calls instead of a model, which checks the loop
-without calling anything; CI does that in all four conditions. A trial stops
+without calling anything; CI does that in all six conditions. A trial stops
 when the model submits, stops calling tools, refuses, or reaches `--max-turns`
 (30). Its record (`trial.json`) has the grade, each turn's tool calls with their
 answers, the tokens, an estimated cost, and the seconds.
 
+`--model agent:claude-opus-5-5` runs the same trial through the Claude Agent SDK
+instead of the API, by way of the `claude-sdk` adapter of agentic-fabric
+(`pip install "agentic-fabric[claude-sdk]"`, from its source). The SDK runs the
+tool loop through the Claude Code CLI and uses its sign-in, so no API key is
+needed. The model is offered the harness's tools and nothing else: no built-in
+tools, no settings, CLAUDE.md or hooks from the machine, and no MCP servers but
+the harness's own (`strict_mcp_config`). The tools the model was offered are
+recorded as `tools_offered`, and the trial stops if they are not exactly the
+harness's. Without `strict_mcp_config` the connectors of the signed-in account
+were offered too (the first trial wrote 234,658 tokens to the cache; with it,
+1,694). The cost is the CLI's estimate at API prices.
+
+```bash
+SCH_PYTHON=/path/to/xarray-venv/bin/python /path/to/agent-venv/bin/python \
+    harness/loop.py run rename-typo --condition E --model agent:claude-opus-5-5 --out /tmp/trial-a
+```
+
+### First trials (2026-12-05)
+
+One trial per task and condition, through the Agent SDK at effort `medium`
+([`pilot_2026-12-05.json`](tasks/results/pilot_2026-12-05.json)); a cell is a
+single trial, so the counts show where to look, not differences that hold.
+These trials ran before the fixes below: TASK.md named the task and said that
+one statement was wrong, and the prose and TASK.md stated some of the answers.
+
+| Model | Tasks | B | C | E | F |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.5 | 7 of the first 30 | 6/7 | 7/7 | 7/7 | 7/7 |
+| Claude Sonnet 5.5 | the same 7 | 7/7 | 7/7 | 7/7 | 7/7 |
+| Claude Haiku 5.5 | all 39 | 29/38 | 36/38 | 32/39 | 39/39 |
+
+`einstein-height` cannot be written in xarray, so B and C have 38 tasks. What the
+trials show:
+
+* Of the first 30 tasks, Haiku fails only the three where a number is wrong
+  (`softmax-numeral`, `softmax-iterations`, `equilibrium-iterations`), and only
+  without the oracle (B and E). With it (C and F) it repairs all three. The other
+  failures are in the new tasks: the wrong constants and the second of two
+  errors, again mostly in B and E.
+* Without the oracle, a failed trial either stops after searching (up to 30
+  tool calls and six minutes) or submits a repair of the wrong statement. With
+  it, Haiku also failed twice (`equilibrium-profile-weights`,
+  `equilibrium-kind-and-profile` in C): `verify` told it the result was wrong,
+  and it stopped after 30 or more tool calls without finding the statement.
+* With the oracle the models seldom run the program themselves: on average 0.1
+  to 0.6 runs a trial in C and F, against 1.1 to 2.1 in B and E.
+* The document's prose can carry the answer. `equilibrium-profile-weights` is
+  repaired in E because the text above the equations states the profile as
+  `(0.3R/3 + 0.7·3/R)`; the program in B and C has no such text, and Haiku fails
+  it in both (in C after ten calls of `verify`). This is part of what a document
+  is, but it is not the checks: conditions G and H now cut it.
+* TASK.md carried answers too: the purpose of the oscillator named the step
+  h = 0.1, and the heading named the task (`softmax-index-and-rate` says both
+  where the errors are and that there are two). In 10 of the 336 trials of
+  Haiku and Sonnet the model cites the name as a lead. Both are removed.
+* In B, Opus failed `rk4-transpose` while Haiku and Sonnet passed it. In xarray
+  the transposed read gives the base result, so the broken program already
+  passes the oracle; the order tasks are now left out of B and C.
+
 A refused request is recorded as a refusal and not answered by another model,
 so that a trial is one model's work; `--fallbacks` lets the API fall back.
+
+### Trials after the fixes (2026-12-05)
+
+The tasks of the first trials that a model failed at least once, run again
+after the fixes: Claude Haiku 5.5 five times on 11 tasks, Claude Sonnet 5.5
+three times on 9, through the Agent SDK at effort `medium`; 424 trials in all
+([`rerun_2026-12-05.json`](tasks/results/rerun_2026-12-05.json)). G and H run
+only on the 6 to 8 tasks whose base has `prose_cuts`.
+
+| Model | B | C | E | F | G | H |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 (11 tasks × 5) | 1/55 | 43/55 | 13/55 | 55/55 | 4/30 | 19/30 |
+| Claude Sonnet 5.5 (9 tasks × 3) | 9/27 | 22/27 | 15/27 | 24/27 | 6/18 | 15/18 |
+
+On the tasks that have G and H, the same tasks in E and F:
+
+| Model | E | G | F | H |
+| --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 (6 tasks × 5) | 11/30 | 4/30 | 30/30 | 19/30 |
+| Claude Sonnet 5.5 (6 tasks × 3) | 12/18 | 6/18 | 18/18 | 15/18 |
+
+What the trials show:
+
+* The oracle is what repairs these tasks. Without it Haiku passes 1 of 55 in
+  the program and 13 of 55 in the document; with it, 43 and 55. Sonnet goes
+  from 9 to 22 of 27 in the program and from 15 to 24 in the document.
+* Without the cut prose the document mostly does no better than the program.
+  E's lead over B came largely from two tasks whose prose states the answer:
+  `equilibrium-profile-weights` (Haiku 5/5 in E, 0/5 in G; Sonnet 3/3 and 0/3)
+  and the oscillator's step (`rk4-numeral` for Haiku, 3/5 and 0/5;
+  `rk4-index-and-step` for Sonnet, 3/3 and 0/3). G passes as often as B on all
+  six of Sonnet's tasks and five of Haiku's; the exception is Haiku's
+  `equilibrium-iterations` (0/5 in B, 3/5 in E, 4/5 in G), whose answer the
+  cut prose does not state.
+* The prose helps with the oracle too. Without it Haiku repairs neither
+  `equilibrium-profile-weights` nor `equilibrium-kind-and-profile` in H (0/5
+  each, against 5/5 in F): `verify` says the result is wrong, and Haiku does
+  not find the profile it should compute.
+* Most failed trials submit a wrong repair rather than stopping: Haiku 119 of
+  145, Sonnet 45 of 53. The others stop calling tools without submitting; no
+  trial reached the turn limit.
+* With the oracle the models run the program less: Haiku 0.7 runs a trial in F
+  and 2.5 in B, with 2.4 to 4.1 calls of `verify` in C, F and H; Sonnet 0.3 in
+  F and 2.2 in B.
+* `softmax-index-and-rate`, which has two errors, is the one task Sonnet seldom
+  repairs with the oracle (1/3 in C, 0/3 in F), while Haiku repairs it in 4/5
+  and 5/5. The second error is a learning rate that nothing in the task
+  states (`eta` 0.02 for 0.2), so only fitting it to the oracle repairs it. In
+  all five failures Sonnet fixes the index, calls `verify` once, names the
+  learning rate as the likely cause, often with 0.2 as the guess, and then
+  submits without trying it; four of the five final messages say that
+  changing it until L matched would only fit the program to the expected
+  answer. Haiku tries 0.2 and passes. On `iris-rate`, where the rate is the
+  only error, Sonnet does try the larger value and passes all six trials in
+  C and F. Five trials do not show why Sonnet stops on one task and not the
+  other; one difference is that in `softmax-index-and-rate` it has already
+  fixed an error when the check fails.
+
+The estimated cost was $5.62 for the 280 Haiku trials and $16.81 for the 144
+Sonnet trials; the median trial took 49 and 38 seconds.
 
 ## Not yet
 
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **Trials with a model.** The loop is built and checked with replayed tool
-  calls; no model has been run through it yet, so there are no success rates
-  or costs. The
-  harness reports compile and run seconds; token counts belong to the loop.
-- **Errors in where a statement sits.** A statement inside the wrong loop is a
-  likely error, but `edit` replaces a formula's text and cannot move it; no task
-  covers it yet.
+- **Opus on the new tasks, and more trials per cell.** The trials above use
+  Haiku and Sonnet on the tasks they failed; Opus ran only the first 7 tasks once.
 - **Oracles for the other case studies** need their check scripts
   (`paper/v3/cases/*/check.py`) wrapped as oracles.
 

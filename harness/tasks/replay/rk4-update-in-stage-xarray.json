@@ -1,0 +1,3 @@
+[{"name":"read_file","input":{"path":"TASK.md"}},{"name":"statements","input":{}},{"name":"check","input":{}},
+ {"name":"move","input":{"id":"f14","depth":1}},{"name":"check","input":{}},
+ {"name":"verify","input":{}},{"name":"run","input":{}},{"name":"submit","input":{}}]
