@@ -253,8 +253,9 @@ What this does not show yet:
   translator could choose another idiom; the choices are in `tasks.json`.
 - **The four `order` tasks are not errors in xarray's terms.** Matched by name,
   `A.transpose("j", "l")` is `A`, as `A_{j,l}` was in the documents before the
-  translator refused it. They count what a reader would misread, not a wrong
-  number.
+  translator refused it: the program computes the base result, and no run or
+  check can tell it from the base. Since 2026-12-05 they are left out of the
+  xarray form (`python_why`), like `einstein-height`, so B and C have 34 tasks.
 - **The documents are small and run in seconds,** so an error found at run time
   costs little here; a run time error after hours of a long run would not.
 
@@ -334,6 +335,22 @@ in with `tasks.py grade`, the same oracle in every condition:
 | C | xarray program | the document's declarations, structured diagnostics | yes (`verify`) |
 | E | LyX document | translator and compiler, structured diagnostics | no |
 | F | LyX document | translator and compiler, structured diagnostics | yes (`verify`) |
+| G | E with the bare document | as E | no |
+| H | F with the bare document | as F | yes (`verify`) |
+
+A document's prose can state what a wrong statement should say: the
+equilibrium writes its profile `(0.3R/3 + 0.7·3/R)` above the statement that
+computes it, and the oscillator's "at time 1" after ten steps gives the step.
+Each base lists such sentences as `prose_cuts` in `tasks.json`, and
+`tasks.py make --bare` replaces them (the profile becomes `f(R)`, "at time 1"
+becomes "at the end"). G and H measure the checks without that prose; for a
+base without cuts they are E and F. A cut keeps every formula, because
+statements are numbered among the formulas: removing one would renumber the
+rest, and a task's edit would land on another statement.
+
+`TASK.md` gives the purpose of the computation and says that at least one
+statement is wrong. It names no task (a task's id, such as `iris-rate`, says
+where the error is) and no value a task changes (the oscillator's step).
 
 The tools are `read_file`, `statements` (with each statement's depth), `edit`
 (one statement by id), `move` (nest one statement deeper or shallower), `check`,
@@ -350,7 +367,7 @@ python3 harness/loop.py run rename-typo --condition E --out /tmp/trial-r \
 The first calls Claude Opus 5.5 at effort `medium` (`--model`, `--effort`) and
 needs credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). The second
 replays a fixed list of tool calls instead of a model, which checks the loop
-without calling anything; CI does that in all four conditions. A trial stops
+without calling anything; CI does that in all six conditions. A trial stops
 when the model submits, stops calling tools, refuses, or reaches `--max-turns`
 (30). Its record (`trial.json`) has the grade, each turn's tool calls with their
 answers, the tokens, an estimated cost, and the seconds.
@@ -376,7 +393,9 @@ SCH_PYTHON=/path/to/xarray-venv/bin/python /path/to/agent-venv/bin/python \
 
 One trial per task and condition, through the Agent SDK at effort `medium`
 ([`pilot_2026-12-05.json`](tasks/results/pilot_2026-12-05.json)); a cell is a
-single trial, so the counts show where to look, not differences that hold:
+single trial, so the counts show where to look, not differences that hold.
+These trials ran before the fixes below: TASK.md named the task and said that
+one statement was wrong, and the prose and TASK.md stated some of the answers.
 
 | Model | Tasks | B | C | E | F |
 | --- | --- | --- | --- | --- | --- |
@@ -403,14 +422,14 @@ trials show:
   repaired in E because the text above the equations states the profile as
   `(0.3R/3 + 0.7·3/R)`; the program in B and C has no such text, and Haiku fails
   it in both (in C after ten calls of `verify`). This is part of what a document
-  is, but it is not the checks.
-* TASK.md can carry the answer too: the purpose of the oscillator names the step
-  h = 0.1, so `rk4-index-and-step` and `rk4-numeral` can be repaired from it.
+  is, but it is not the checks: conditions G and H now cut it.
+* TASK.md carried answers too: the purpose of the oscillator named the step
+  h = 0.1, and the heading named the task (`softmax-index-and-rate` says both
+  where the errors are and that there are two). In 10 of the 336 trials of
+  Haiku and Sonnet the model cites the name as a lead. Both are removed.
 * In B, Opus failed `rk4-transpose` while Haiku and Sonnet passed it. In xarray
-  the transposed read gives the base result, so no run can tell the versions
-  apart; the grade compares text, so a model is graded on a change it cannot
-  observe. The four index-order tasks need another grade in B and C, or should
-  be left out there.
+  the transposed read gives the base result, so the broken program already
+  passes the oracle; the order tasks are now left out of B and C.
 
 A refused request is recorded as a refusal and not answered by another model,
 so that a trial is one model's work; `--fallbacks` lets the API fall back.
