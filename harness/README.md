@@ -434,15 +434,63 @@ trials show:
 A refused request is recorded as a refusal and not answered by another model,
 so that a trial is one model's work; `--fallbacks` lets the API fall back.
 
+### Trials after the fixes (2026-12-05)
+
+The tasks of the first trials that a model failed at least once, run again
+after the fixes: Claude Haiku 5.5 five times on 11 tasks, Claude Sonnet 5.5
+three times on 9, through the Agent SDK at effort `medium`; 424 trials in all
+([`rerun_2026-12-05.json`](tasks/results/rerun_2026-12-05.json)). G and H run
+only on the 6 to 8 tasks whose base has `prose_cuts`.
+
+| Model | B | C | E | F | G | H |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 (11 tasks × 5) | 1/55 | 43/55 | 13/55 | 55/55 | 4/30 | 19/30 |
+| Claude Sonnet 5.5 (9 tasks × 3) | 9/27 | 22/27 | 15/27 | 24/27 | 6/18 | 15/18 |
+
+On the tasks that have G and H, the same tasks in E and F:
+
+| Model | E | G | F | H |
+| --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 (6 tasks × 5) | 11/30 | 4/30 | 30/30 | 19/30 |
+| Claude Sonnet 5.5 (6 tasks × 3) | 12/18 | 6/18 | 18/18 | 15/18 |
+
+What the trials show:
+
+* The oracle is what repairs these tasks. Without it Haiku passes 1 of 55 in
+  the program and 13 of 55 in the document; with it, 43 and 55. Sonnet goes
+  from 9 to 22 of 27 in the program and from 15 to 24 in the document.
+* Without the cut prose the document mostly does no better than the program.
+  E's lead over B came largely from two tasks whose prose states the answer:
+  `equilibrium-profile-weights` (Haiku 5/5 in E, 0/5 in G; Sonnet 3/3 and 0/3)
+  and the oscillator's step (`rk4-numeral` for Haiku, 3/5 and 0/5;
+  `rk4-index-and-step` for Sonnet, 3/3 and 0/3). G passes as often as B on all
+  six of Sonnet's tasks and five of Haiku's; the exception is Haiku's
+  `equilibrium-iterations` (0/5 in B, 3/5 in E, 4/5 in G), whose answer the
+  cut prose does not state.
+* The prose helps with the oracle too. Without it Haiku repairs neither
+  `equilibrium-profile-weights` nor `equilibrium-kind-and-profile` in H (0/5
+  each, against 5/5 in F): `verify` says the result is wrong, and Haiku does
+  not find the profile it should compute.
+* Most failed trials submit a wrong repair rather than stopping: Haiku 119 of
+  145, Sonnet 45 of 53. The others stop calling tools without submitting; no
+  trial reached the turn limit.
+* With the oracle the models run the program less: Haiku 0.7 runs a trial in F
+  and 2.5 in B, with 2.4 to 4.1 calls of `verify` in C, F and H; Sonnet 0.3 in
+  F and 2.2 in B.
+* `softmax-index-and-rate`, which has two errors, is the one task Sonnet seldom
+  repairs with the oracle (1/3 in C, 0/3 in F), while Haiku repairs it in 4/5
+  and 5/5.
+
+The estimated cost was $5.62 for the 280 Haiku trials and $16.81 for the 144
+Sonnet trials; the median trial took 49 and 38 seconds.
+
 ## Not yet
 
 - **Isolation.** `run` uses a scratch copy and a timeout, but the program runs as
   the calling user, with network access. Run untrusted candidates in a container
   or a VM.
-- **Trials with a model.** The loop is built and checked with replayed tool
-  calls; no model has been run through it yet, so there are no success rates
-  or costs. The
-  harness reports compile and run seconds; token counts belong to the loop.
+- **Opus on the new tasks, and more trials per cell.** The trials above use
+  Haiku and Sonnet on the tasks they failed; Opus ran only the first 7 tasks once.
 - **Oracles for the other case studies** need their check scripts
   (`paper/v3/cases/*/check.py`) wrapped as oracles.
 
