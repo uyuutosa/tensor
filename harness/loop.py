@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """loop — give a model a repair task, let it work through the harness, grade what it hands in.
 
-    loop.py run TASK --condition B|C|E|F [--model claude-opus-5-5] [--effort medium]
+    loop.py run TASK --condition B|C|E|F|G|H [--model claude-opus-5-5] [--effort medium]
                      [--max-turns 30] [--out DIR]
 
 The conditions of the first pilot (the plan's B, C, E, F):
@@ -12,6 +12,9 @@ The conditions of the first pilot (the plan's B, C, E, F):
        diagnostics), and the task's oracle during the search
     E  the LyX document; the translator's and compiler's structured diagnostics
     F  E and the task's oracle during the search
+    G  E with the bare document: the prose that states a value some task changes is
+       cut (``tasks.py make --bare``); the same as E for a base without such prose
+    H  F with the bare document
 
 The model works only through tools that answer in JSON (read a file, the
 statements, replace one statement, nest one deeper or shallower, check, run,
@@ -47,6 +50,8 @@ CONDITIONS = {
     "C": {"form": "xarray", "contract": True, "oracle": True},
     "E": {"form": "document", "contract": False, "oracle": False},
     "F": {"form": "document", "contract": False, "oracle": True},
+    "G": {"form": "document", "contract": False, "oracle": False, "bare": True},
+    "H": {"form": "document", "contract": False, "oracle": True, "bare": True},
 }
 
 # USD per million tokens (input, output), for the cost column; cache reads at 0.05x input.
@@ -118,6 +123,8 @@ CHECK_DOC = {
     "E": "Translate and compile the document; the index checks of every equation. Structured diagnostics.",
     "F": "Translate and compile the document; the index checks of every equation. Structured diagnostics.",
 }
+CHECK_DOC["G"] = CHECK_DOC["E"]
+CHECK_DOC["H"] = CHECK_DOC["F"]
 
 
 class Work:
@@ -125,7 +132,7 @@ class Work:
 
     def __init__(self, task, cond, dest, timeout):
         self.task, self.cond, self.dest, self.timeout = task, cond, dest, timeout
-        r = call(TASKS, "make", task, "--form", cond["form"], "--out", dest)
+        r = call(TASKS, "make", task, "--form", cond["form"], "--out", dest, *(["--bare"] if cond.get("bare") else []))
         if not r.get("ok"):
             fail(f"make: {r.get('error')}")
         self.doc = Path(r["doc"])

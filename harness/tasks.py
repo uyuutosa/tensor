@@ -11,7 +11,10 @@ is the base document's own formula, and the oracle is the base document's.
 
     tasks.py list                         the tasks, one line each
     tasks.py make TASK --out DIR          a working copy for a solver: the broken
-                                          document, its data files, TASK.md
+                                          document, its data files, TASK.md;
+                                          with --bare, the document's prose loses
+                                          the sentences that state a value a task
+                                          changes (``prose_cuts`` of its base)
     tasks.py grade TASK DOC               run DOC, verify it with the task's oracle,
                                           and say which formulas differ from the base
     tasks.py probe [--only ID ...]        for every task: what catches the error
@@ -111,8 +114,14 @@ def mutated_ids(task, form):
     return {fid for fid, _ in edits(task, form) or []} | {fid for fid, _ in moves(task)}
 
 
-def build(task, base, dest, form="document"):
-    """Write the broken document (or program) and the data it reads into dest; return its path."""
+def build(task, base, dest, form="document", bare=False):
+    """Write the broken document (or program) and the data it reads into dest; return its path.
+
+    With ``bare``, the base's ``prose_cuts`` are applied to the copy first: prose that states
+    a value some task changes (the step that ten steps to time 1 imply, the profile written
+    above its statement), so that a repair cannot be read off the text around the statements."""
+    if bare and form != "document":
+        fail("--bare applies to --form document: the programs have no prose")
     todo = edits(task, form)
     if todo is None:
         fail(f"{task['id']}: the error cannot be written in {form}: {task.get('python_why')}")
@@ -130,6 +139,17 @@ def build(task, base, dest, form="document"):
         shutil.copy2(HERE / "baseline" / "xr_io.py", dest / "xr_io.py")
     doc = dest / src.name
     shutil.copy2(src, doc)
+    if bare:
+        text = doc.read_text()
+        for cut in base.get("prose_cuts", []):
+            if text.count(cut["text"]) != 1:
+                fail(f"{task['id']}: a prose cut of its base is not found exactly once: {cut['text'][:60]!r}")
+            if cut["text"].count("Formula") != cut["with"].count("Formula"):
+                # Statements are numbered by their place among the formulas: removing one
+                # renumbers the rest, and the task's edits would land on other statements.
+                fail(f"{task['id']}: a prose cut of its base adds or removes a formula")
+            text = text.replace(cut["text"], cut["with"])
+        doc.write_text(text)
     for fid, text in todo:
         r = sch("edit", doc, "--id", fid, "--body", text, "--out", doc)
         if not r.get("ok"):
@@ -144,11 +164,13 @@ def build(task, base, dest, form="document"):
 def statement(task, base, doc, form="document"):
     what = "program" if form == "xarray" else "document"
     keep = "The data files and `xr_io.py` are" if form == "xarray" else "The data files are"
-    return (f"# Repair task {task['id']}\n\n"
+    # The heading names no task: a task's id says where its error is (iris-rate, ...).
+    # The count is left open: a task of category "two" has two wrong statements.
+    return ("# Repair task\n\n"
             f"The {what} `{doc.name}` computes the following.\n\n{base['purpose']}\n\n"
-            f"One statement of the {what} is wrong, in what it says or in which loop it sits. Change the\n"
-            f"{what} so that it computes what it is meant to compute. {keep} correct and must not\n"
-            "be changed.\n")
+            f"At least one statement of the {what} is wrong, in what it says or in which loop it\n"
+            f"sits. Change the {what} so that it computes what it is meant to compute. {keep}\n"
+            "correct and must not be changed.\n")
 
 
 def cmd_list(args):
@@ -163,7 +185,7 @@ def cmd_make(args):
     dest = Path(args.out)
     if dest.exists() and any(dest.iterdir()):
         fail(f"{dest} is not empty")
-    doc = build(t, base, dest, args.form)
+    doc = build(t, base, dest, args.form, args.bare)
     (dest / "TASK.md").write_text(statement(t, base, doc, args.form))
     out({"ok": True, "task": t["id"], "form": args.form, "doc": str(doc), "statement": str(dest / "TASK.md")})
 
@@ -271,6 +293,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").set_defaults(f=cmd_list)
     m = sub.add_parser("make"); m.add_argument("task"); m.add_argument("--out", required=True)
+    m.add_argument("--bare", action="store_true",
+                   help="cut the prose that states a value a task changes (the base's prose_cuts)")
     m.set_defaults(f=cmd_make)
     g = sub.add_parser("grade"); g.add_argument("task"); g.add_argument("doc")
     g.add_argument("--timeout", default="600"); g.set_defaults(f=cmd_grade)

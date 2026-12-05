@@ -16,13 +16,27 @@
    "program": "harness/baseline/runge_kutta_oscillator.py",
    "doc": "lyx-export/fixtures/program/runge_kutta_oscillator.lyx",
    "oracle": "harness/oracles/runge_kutta_oscillator.json",
-   "purpose": "Ten classical Runge-Kutta steps of h = 0.1 for the harmonic oscillator, starting at (1, 0); it prints c, the projection of the end point on the start, and r, its squared length."
+   "purpose": "Ten classical Runge-Kutta steps for the harmonic oscillator, starting at (1, 0); it prints c, the projection of the end point on the start, and r, its squared length.",
+   "prose_cuts": [
+    {
+     "text": "The first component and the squared norm at time 1: ",
+     "with": "The first component and the squared norm at the end: ",
+     "why": "ten steps reaching time 1 give the step h = 0.1"
+    }
+   ]
   },
   "rk4_einstein": {
    "program": "harness/baseline/rk4_einstein.py",
    "doc": "lyx-export/fixtures/program/rk4_einstein.lyx",
    "oracle": "harness/oracles/rk4_einstein.json",
-   "purpose": "The same Runge-Kutta oscillator written with upper and lower indices; it prints c and r."
+   "purpose": "The same Runge-Kutta oscillator written with upper and lower indices; it prints c and r.",
+   "prose_cuts": [
+    {
+     "text": "The first component and the squared norm at time 1, with",
+     "with": "The first component and the squared norm at the end, with",
+     "why": "ten steps reaching time 1 give the step h = 0.1"
+    }
+   ]
   },
   "iris": {
    "program": "harness/baseline/iris.py",
@@ -34,7 +48,14 @@
    "program": "harness/baseline/equilibrium.py",
    "doc": "lyx-export/fixtures/program/equilibrium/equilibrium.lyx",
    "oracle": "harness/oracles/equilibrium.json",
-   "purpose": "A free-boundary Grad-Shafranov equilibrium solved by Picard iteration with coil currents fitted to shape points; it prints lambda (the flux at the magnetic axis) and nu (the flux at the X point)."
+   "purpose": "A free-boundary Grad-Shafranov equilibrium solved by Picard iteration with coil currents fitted to shape points; it prints lambda (the flux at the magnetic axis) and nu (the flux at the X point).",
+   "prose_cuts": [
+    {
+     "text": "\\begin_inset Formula $\\left(0.3R/3+0.7\\cdot3/R\\right)\\left(1-\\hat{\\psi}\\right)^{3/2}$",
+     "with": "\\begin_inset Formula $f(R)\\left(1-\\hat{\\psi}\\right)^{3/2}$",
+     "why": "states the weights of the profile that f109 computes; the inline formula is kept, because formulas are numbered in order and the statements after it would be renumbered"
+    }
+   ]
   },
   "ricci_charged": {
    "program": "harness/baseline/ricci_charged.py",
@@ -429,12 +450,8 @@
     }
    ],
    "note": "A written with its indices swapped (meant as a transpose)",
-   "python": [
-    {
-     "id": "f13",
-     "code": "K[dict(m=s)] = (A.transpose(\"j\", \"l\") * Z).sum(\"j\")"
-    }
-   ]
+   "python": null,
+   "python_why": "xarray matches axes by name, so the swapped read computes the base result: no run or check can tell the versions apart (probe_xarray.json: caught by nothing)."
   },
   {
    "id": "einstein-transpose",
@@ -447,12 +464,8 @@
     }
    ],
    "note": "A written with its indices swapped (meant as a transpose)",
-   "python": [
-    {
-     "id": "f12",
-     "code": "K[dict(m=s)] = (A.transpose(\"j\", \"l\") * Y.rename(l=\"j\")).sum(\"j\")"
-    }
-   ]
+   "python": null,
+   "python_why": "xarray matches axes by name, so the swapped read computes the base result: no run or check can tell the versions apart (probe_xarray.json: caught by nothing)."
   },
   {
    "id": "equilibrium-swap",
@@ -465,12 +478,8 @@
     }
    ],
    "note": "the grid indices of L are swapped",
-   "python": [
-    {
-     "id": "f77",
-     "code": "M = (L.transpose(\"e\", \"z\", \"r\") * H).sum((\"r\", \"z\"))"
-    }
-   ]
+   "python": null,
+   "python_why": "xarray matches axes by name, so the swapped read computes the base result: no run or check can tell the versions apart (probe_xarray.json: caught by nothing)."
   },
   {
    "id": "ricci-slot",
@@ -483,12 +492,8 @@
     }
    ],
    "note": "two slots of Omega are swapped",
-   "python": [
-    {
-     "id": "f41",
-     "code": "Gamma = (gi * Omega.transpose(\"n\", \"o\", \"i\", \"l\", \"j\")).sum(\"l\")"
-    }
-   ]
+   "python": null,
+   "python_why": "xarray matches axes by name, so the swapped read computes the base result: no run or check can tell the versions apart (probe_xarray.json: caught by nothing)."
   },
   {
    "id": "rk4-update-in-stage",
