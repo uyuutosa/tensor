@@ -501,6 +501,15 @@ Sonnet trials; the median trial took 49 and 38 seconds.
   or a VM.
 - **Opus on the new tasks, and more trials per cell.** The trials above use
   Haiku and Sonnet on the tasks they failed; Opus ran only the first 7 tasks once.
+- **A task statement that allows fitting a constant to the oracle.** TASK.md
+  does not say whether a value may be fitted to the oracle's expected results.
+  Sonnet declines to fit the learning rate of `softmax-index-and-rate` but
+  fits the step of `rk4-index-and-step`, so the tasks with a wrong constant
+  measure partly whether the model is willing to fit. To separate the two,
+  add one sentence to every TASK.md (the oracle's expected values are right,
+  and a constant of the program may be wrong) and rerun all tasks. Adding it
+  to only some tasks would tell the model which ones have a wrong constant.
+  This is to run together with Opus on the new tasks.
 - **Oracles for the other case studies** need their check scripts
   (`paper/v3/cases/*/check.py`) wrapped as oracles.
 
