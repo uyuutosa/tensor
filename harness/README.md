@@ -479,7 +479,17 @@ What the trials show:
   F and 2.2 in B.
 * `softmax-index-and-rate`, which has two errors, is the one task Sonnet seldom
   repairs with the oracle (1/3 in C, 0/3 in F), while Haiku repairs it in 4/5
-  and 5/5.
+  and 5/5. The second error is a learning rate that nothing in the task
+  states (`eta` 0.02 for 0.2), so only fitting it to the oracle repairs it. In
+  all five failures Sonnet fixes the index, calls `verify` once, names the
+  learning rate as the likely cause, often with 0.2 as the guess, and then
+  submits without trying it; four of the five final messages say that
+  changing it until L matched would only fit the program to the expected
+  answer. Haiku tries 0.2 and passes. On `iris-rate`, where the rate is the
+  only error, Sonnet does try the larger value and passes all six trials in
+  C and F. Five trials do not show why Sonnet stops on one task and not the
+  other; one difference is that in `softmax-index-and-rate` it has already
+  fixed an error when the check fails.
 
 The estimated cost was $5.62 for the 280 Haiku trials and $16.81 for the 144
 Sonnet trials; the median trial took 49 and 38 seconds.
