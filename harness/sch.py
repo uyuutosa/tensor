@@ -27,6 +27,7 @@ and kept outside the candidate's reach.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -199,11 +200,13 @@ def check(p, lines, implicit, keep=None):
     cpp, diag = translate(p, lines, implicit)
     if diag:
         return {"ok": False, "seconds": round(time.time() - t0, 3), "diagnostics": [diag]}, None
-    d = keep or tempfile.mkdtemp(prefix="sch-")
-    src = Path(d) / "p.cpp"
-    src.write_text(cpp, encoding="utf-8")
-    r = subprocess.run([CXX, "-std=c++20", "-fsyntax-only", f"-I{ROOT / 'include'}", str(src)],
-                       capture_output=True, text=True)
+    # Without `keep` the file is only needed for the compiler call, so the
+    # directory is removed afterwards; every check used to leave one behind.
+    with contextlib.nullcontext(keep) if keep else tempfile.TemporaryDirectory(prefix="sch-") as d:
+        src = Path(d) / "p.cpp"
+        src.write_text(cpp, encoding="utf-8")
+        r = subprocess.run([CXX, "-std=c++20", "-fsyntax-only", f"-I{ROOT / 'include'}", str(src)],
+                           capture_output=True, text=True)
     res = {"ok": r.returncode == 0, "seconds": round(time.time() - t0, 3),
            "diagnostics": [] if r.returncode == 0 else [compile_diag(p, lines, r.stderr)]}
     return res, cpp
