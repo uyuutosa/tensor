@@ -10,6 +10,8 @@ root: intro
 parts:
   - caption: Getting started
     chapters:
+      - file: videos
+        title: "Demo videos — LyX documents checked and run"
       - file: tutorials/00_intro.ipynb
         title: "Intro — named-axis tensors"
       - file: tutorials/01_formula-is-the-program.ipynb
