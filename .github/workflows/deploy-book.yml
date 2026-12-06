@@ -143,6 +143,27 @@ jobs:
         # committed pre-executed per the notebook-output gate.
         run: jupyter-book build book
 
+      - name: Add the demo videos
+        # The videos are attached to the `demo-videos` release, not
+        # committed, so the repository's history stays small. They are
+        # copied next to book/videos.md's page here, so Pages serves them
+        # from the same origin with a video content type (a release
+        # download is served as an attachment). The posters are committed
+        # under book/videos/. The step fails when a file the page refers
+        # to is missing, rather than deploying a page with dead players.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=book/_build/html/demo-videos
+          mkdir -p "$out"
+          gh release download demo-videos -R "$GITHUB_REPOSITORY" -p '*.mp4' -D "$out"
+          cp book/videos/*.jpg "$out"/
+          missing=0
+          for f in $(grep -o 'demo-videos/[A-Za-z0-9._-]*' book/videos.md | sort -u); do
+            if [ ! -s "book/_build/html/$f" ]; then echo "::error::$f is missing"; missing=1; fi
+          done
+          [ "$missing" = 0 ]
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
