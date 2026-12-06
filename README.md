@@ -1,125 +1,167 @@
 # tensor
 
-> **Header-only C++20/23 library for differentiable named-axis tensor algebra — educational-first, production-capable via backend adapters. Documented and designed to canonical-reference quality.**
-> Three disciplines per [ADR-0015](./docs/arc42/09-decisions/0015-aspire-to-canonical-reference-quality-not-self-anoint.md) (superseding [ADR-0013](./docs/arc42/09-decisions/0013-reframe-as-canonical-reference-for-named-tensor-computation.md)): **bibliography** (every public name traces to a paper or ADR), **ubiquitous language** (one name per concept across code / ADR / glossary), **reproducibility** (clean clone → build + bench + notebook in under 30 minutes). Production users adopt **as-is**: no ABI stability guarantee, no commitment to operator-coverage parity with [Eigen](https://eigen.tuxfamily.org/) / [xtensor](https://github.com/xtensor-stack/xtensor) / [libtorch](https://pytorch.org/) / [Kokkos](https://kokkos.org/), no formal support. The Domain is intentionally small and readable; speed comes from swappable `KernelBackend` adapters.
+A header-only C++20 library in which an equation written in LaTeX is checked by the compiler and runs as a program: `R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex` does not compile when an index is wrong, and a LyX document with its data, conditions and iterations runs as it is written.
 
-`tensor` revives a 2016 personal C++ template library around an unusual idea: tensors that carry **axis labels** (`a_i`, `b_j`) and operate on each other through Einstein-style broadcasting (`a_i + b_j → c_{ij}`). The 2026 rewrite ships:
+**Status:** research software, version 0.2.0 (not tagged on PyPI). No ABI or API stability. README checked against the code on 2026-12-06.
 
-- **`_tex` user-defined literal** — write tensor expressions as LaTeX (`R"(c_{ij} = a_i b_j)"_tex`); the slogan is *the formula is the program*. (Phase 1 MVP shipped.)
-- **Compile-time checked equations (`tensor::tex::ct`)** — `R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex(bind<"a">(a), bind<"b">(b))` is parsed and index-checked by the C++ compiler: a sum over an absent index, a free index missing from the left-hand side, or a subscript that differs from the bound `TypedTensor`'s labels does not compile, and the result type is inferred from the left-hand side. Header [`include/tensor/tex/static.hpp`](./include/tensor/tex/static.hpp); rejected programs in [`tests/compile_fail/`](./tests/compile_fail/); paper in [`paper/v2/`](./paper/v2/).
-- **Hybrid named-axis API** — runtime axis labels by default, NTTP compile-time labels via the `_ax` UDL when the user wants the compiler to catch mismatches. (Runtime path shipped; compile-time path on the Phase 1.5 follow-up backlog.)
-- **Tape-based reverse-mode autograd** typed against named-axis tensors: element-wise + - *, activations (exp / log / relu / neg), broadcast-aware backward, named-axis contraction (`dot`), finite-difference gradient checker. (Phase 2 shipped.)
-- **Swappable kernel backends** via the `KernelBackend` port (ADR-0009 + ADR-0010 + ADR-0011): three concrete adapters — reference CPU ✅, Eigen ✅ (Phase 2.5), **WebGPU via Dawn ✅** (Phase 3 — 12 of the 15 `KernelBackend` methods dispatch real GPU compute on `float` on RTX 3090 per [ADR-0006](./docs/arc42/09-decisions/0006-adopt-webgpu-as-gpu-backend.md) / [ADR-0012](./docs/arc42/09-decisions/0012-webgpu-adapter-implementation-design.md) / [ADR-0016](./docs/arc42/09-decisions/0016-substrate-refinement-drop-gpu-cpp-talk-to-dawn-directly.md); the remaining three — `reduce_sum`, `unbroadcast`, non-simple-GEMM `contract` — delegate to reference, matching the Eigen adapter's scope). Domain code is backend-agnostic; swapping is one CMake variable.
-- **Bundled xeus-cling / xeus-cpp Jupyter tutorials** — `00_intro` (named-axis fundamentals from the 2016 post), `05_autograd-from-scratch` (autograd primitive-by-primitive), `06_webgpu-acceleration` (design walkthrough), `07_mlp-on-toy` (small model trained on toy data), `08_swappable-backends` (Hexagonal payoff: reference vs Eigen) — all shipped.
+## Contents
 
-See [`docs/arc42/01-introduction-and-goals/overview.md`](./docs/arc42/01-introduction-and-goals/overview.md) for goals and [`docs/arc42/09-decisions/`](./docs/arc42/09-decisions/) for the **seventeen** foundational ADRs (ADR-0014 captures the external-substrate strategy from the [2026-05-11 research](./docs/reports/2026-05-11_external-substrate-research.md); ADR-0015 reframes ADR-0013's positioning from "is canonical reference" to "aspires to canonical-reference quality" — the discipline stays, the claim becomes honest; ADR-0016 refines ADR-0014 §Decision Outcome point 2 — drop the gpu.cpp wrapper layer and talk to Dawn directly via `webgpu_cpp.h`; ADR-0017 splits the ADR-0015 §Compliance reproducibility envelope into build+test+bench and notebook audit halves after the [2026-05-12 adversarial self-review](./docs/reports/2026-05-12_landscape-recheck-and-adversarial-review.md) caught that the original "30-minute" wording overpromised on the notebook dimension).
+- [See it run](#see-it-run)
+- [What it is](#what-it-is)
+- [Architecture at a glance](#architecture-at-a-glance)
+- [Repository map](#repository-map)
+- [Quick start](#quick-start)
+- [How we work](#how-we-work)
+- [Documentation map](#documentation-map)
+- [Current state and open work](#current-state-and-open-work)
+- [Cite, get help, licence](#cite-get-help-licence)
 
-The previous 2016 implementation has been retired to [`archive/legacy-2016/`](./archive/legacy-2016/) for reference; the rewrite under [`include/tensor/`](./include/tensor/) is *not* a port — see [ADR-0001](./docs/arc42/09-decisions/0001-pivot-to-educational-named-axis-dsl.md) and [ADR-0002](./docs/arc42/09-decisions/0002-rewrite-on-cpp20-baseline-with-mdspan-interop.md).
+## See it run
 
-## Try it without installing
+Narrated recordings of LyX documents checked and run on every save. Click a picture to play it on the project site; all files are also on the [`demo-videos` release](https://github.com/uyuutosa/tensor/releases/tag/demo-videos).
 
-All five Python notebooks open in Colab. Each one's first cell installs the SDK from the live repository (`!pip install git+https://github.com/uyuutosa/tensor.git`) on first run — the initial cell takes ~3-5 min while the nanobind extension compiles on the Colab runner; subsequent runs are instant.
+| | | |
+| :---: | :---: | :---: |
+| [![Equations checked on every save](book/videos/lyx-checked-equations-en.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-checked-equations) | [![A paper that runs: softmax regression](book/videos/lyx-run-iris-en.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-run-iris) | [![Field lines of a torus](book/videos/lyx-torus-field-lines-en-1280.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-torus-field-lines) |
+| **Equations checked on every save** — an index typo is rejected at its line (EN / JA, 1:40) | **A paper that runs** — softmax regression on the Iris data (EN / JA, 2:00) | **Field lines of a torus** — Biot–Savart and DOP853 (EN / JA, 2:40) |
+| [![The same paper with other coils](book/videos/lyx-torus-devices-en-1280.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-torus-devices) | [![A free-boundary equilibrium](book/videos/lyx-equilibrium-heliotron-1280.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-equilibrium) | [![Christoffel symbols, Ricci tensor, Boozer coordinates](book/videos/lyx-tensor-papers-1280.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-tensor-papers) |
+| **The same paper with other coils** — a tokamak and a heliac (EN / JA, 2:40) | **A free-boundary equilibrium** and a heliotron (JA, 4:55) | **Christoffel symbols, the Ricci tensor, Boozer coordinates** (JA, 4:15) |
+| [![The stress tensor and a 3-D equilibrium](book/videos/lyx-stress-variational.jpg)](https://uyuutosa.github.io/tensor/videos.html#video-stress-variational) | | |
+| **The stress tensor and a 3-D equilibrium** by minimising the energy (JA, 3:20) | | |
 
-| Notebook | What it shows |
-| -------- | ------------- |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/00_python-sdk-tour.ipynb) [`00`](./python/notebooks/00_python-sdk-tour.ipynb) | `Axis` / `DynamicShape` / `DynamicTensor` + NumPy interop tour |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/01_python-autograd.ipynb) [`01`](./python/notebooks/01_python-autograd.ipynb) | Tape-based autograd + linear-regression training loop |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/02_python-tex.ipynb) [`02`](./python/notebooks/02_python-tex.ipynb) | `_tex` UDL Python equivalent — `tex.parse` + `Evaluator` |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/03_multifocal-tensors.ipynb) [`03`](./python/notebooks/03_multifocal-tensors.ipynb) | **Bifocal / trifocal / quadrifocal tensors** learned via autograd from a torus-knot point cloud; paper-style with Hartley–Zisserman references |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/04_python-bundle-adjustment-perspective.ipynb) [`04`](./python/notebooks/04_python-bundle-adjustment-perspective.ipynb) | **Perspective bundle adjustment** with `sin` / `cos` rotation + `__truediv__` perspective divide; interactive 3D plotly camera + point-cloud overlay |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/05_swappable-backends.ipynb) [`05`](./python/notebooks/05_swappable-backends.ipynb) | **Swappable backends** — `tensor.set_backend()` API + `pip install tensor-named-axis[eigen]/[webgpu]/[all]` extras + R-P6.5.5 process-scope semantics (Phase 6.5) |
+## What it is
 
-Or open the entire corpus in one click with Binder: [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/uyuutosa/tensor/main?labpath=python%2Fnotebooks) (builds the nanobind extension once at launch, ~5 min).
+Tensors in this library carry axis labels (`a_i`, `b_j`) and combine by Einstein-style broadcasting (`a_i + b_j → c_{ij}`). On that base the project asks one question: can the equations of a paper be the program, so that the compiler catches what a reviewer would have to catch by reading?
 
-For a zero-click Gradio demo of the `tensor.tex` evaluator + named-axis broadcast + autograd, see [`huggingface/space/`](./huggingface/space) — the source for the HuggingFace Space deployed at `huggingface.co/spaces/<maintainer>/tensor-named-axis-demo` (link will be added here once the Space is published; the directory is build-ready today).
+- **Equations as types (`tensor::tex::ct`).** A LaTeX string is parsed during compilation. A sum over an absent index, a free index missing on one side, a subscript that differs from a bound tensor's labels, or an upper index where a lower one is declared does not compile, and the error names the index. Upper and lower indices of one name are summed without `\sum`. Operation rules (`\max_i`, Iverson brackets, the elliptic integrals `K` and `E`, `solve`, …) are checked the same way.
+- **Documents as programs (`lyx-export/lyx_to_tex.py --program`).** A LyX document declares its data (`X ← \text{x.csv}`), initial values, iterations (indented items) and records; the translator writes C++, the compiler checks every equation against the document's declarations, and the program runs. Renaming an axis is allowed only between indices declared to be of one kind. Eight case-study papers run this way, from softmax regression to a 3-D equilibrium.
+- **A harness for models that repair documents (`harness/`).** `sch.py` answers every operation on a document (structure, check, edit, run, verify against an oracle) in JSON. With it, repair tasks compare language models repairing the same computation written as an xarray program and as a checked document, with and without an oracle.
+- **The library underneath.** Runtime and compile-time named axes (`DynamicTensor`, `TypedTensor`), tape-based reverse-mode autograd, swappable kernel backends (reference CPU, Eigen, WebGPU through Dawn), and a Python package built with nanobind.
 
-## Quickstart
+**Not in scope:** production-scale machine learning (distributed training, sharding, operator coverage on par with Eigen, xtensor or libtorch). [ADR-0021](./docs/arc42/09-decisions/0021-strategic-narrowing-to-specialist-reference-positioning.md) records why.
 
-Requires CMake ≥ 3.25, a C++20 compiler (GCC ≥ 11 / Clang ≥ 13 / MSVC 19.30+), and [vcpkg](https://vcpkg.io) (set `VCPKG_ROOT` to your clone).
+The work is written up in three preprints on Zenodo (see [Cite](#cite-get-help-licence)). The history of the 2026 rewrite, phase by phase, is in [`CHANGELOG.md`](./CHANGELOG.md).
+
+## Architecture at a glance
+
+```
+LyX document ──lyx_to_tex.py──► C++ with _tex literals ──g++──► checked program ──► results
+                                       │                              ▲
+                                       ▼                              │
+                        include/tensor/tex   (parser, ct checks, program)
+                        include/tensor/core  (named axes, broadcast, contract, backends)
+                        include/tensor/autograd
+
+harness/sch.py ── structure / check / edit / run / verify ──► JSON  ◄── harness/loop.py (a model with tools)
+```
+
+The core follows a hexagonal layout: the domain (`tensor::core`) is small and readable, and speed comes from adapters behind the `KernelBackend` port. The building blocks are described in [arc42 §5](./docs/arc42/05-building-blocks/) and the decisions in [the ADR index](./docs/arc42/09-decisions/).
+
+## Repository map
+
+| Directory | What it holds |
+| --- | --- |
+| [`include/tensor/`](./include/tensor/) | The header-only library: `core/` (axes, shapes, tensors, broadcast, contraction, backends), `autograd/`, `tex/` (parser, evaluator, compile-time checks in `static.hpp`, document programs in `program.hpp`) |
+| [`lyx-export/`](./lyx-export/README.md) | `lyx_to_tex.py` (LyX to `_tex` C++, `--checked`, `--program`), the LyX plugin, test fixtures |
+| [`harness/`](./harness/README.md) | `sch.py`, repair tasks and their grading (`tasks.py`), the xarray baseline, the model loop (`loop.py`) and trial results |
+| [`paper/`](./paper/) | Preprint sources: `split/` (the three current papers), `v3/` (with the eight case studies in `v3/cases/`), `v2/` |
+| [`bench/`](./bench/) | Mutation analysis of the checks (`eq_mutation/`), coverage and cost of `tex::ct` (`ct_tex/`), the backend benchmark |
+| [`tests/`](./tests/) | doctest suites run by `ctest` |
+| [`python/`](./python/) | The `tensor-named-axis` Python package (nanobind), its notebooks and tests |
+| [`tutorials/`](./tutorials/), [`book/`](./book/) | C++ notebooks (xeus-cpp) and the Jupyter Book published to [the project site](https://uyuutosa.github.io/tensor/) |
+| [`docs/`](./docs/INDEX.md) | arc42 architecture, ADRs, detailed design, user manual (Diátaxis), reports, impl plans |
+| [`huggingface/space/`](./huggingface/space/) | Source of a Gradio demo (not deployed) |
+| [`tools/`](./tools/), [`binder/`](./binder/) | Release and vendoring scripts; Binder environment |
+| [`archive/`](./archive/README.md) | The 2016 implementation and retired material |
+| [`libs/pentaglyph-docs/`](./libs/pentaglyph-docs/) | The documentation kit, vendored as a git subtree |
+
+## Quick start
+
+### Check and run a LyX document
+
+Needs Python 3.10+ and `g++` 11+ (C++20). Nothing to build: the library is header-only.
 
 ```bash
-git clone https://github.com/uyuutosa/tensor.git
-cd tensor
+git clone https://github.com/uyuutosa/tensor.git && cd tensor
+
+# Every equation becomes a compile-time checked literal
+python3 lyx-export/lyx_to_tex.py lyx-export/fixtures/lyx23_native.lyx --checked --output /tmp/notes.cpp
+g++ -std=c++20 -fsyntax-only -Iinclude /tmp/notes.cpp            # compiles: the indices agree
+
+# Run a paper: softmax regression on the Iris data (about 4 s)
+bash paper/v3/cases/run.sh paper/v3/cases/iris/iris.lyx /tmp/iris   # prints the loss L and accuracy A
+```
+
+Change `b_{j}` to `b_{k}` in the first formula of `lyx23_native.lyx` and the compile fails with `lhs_rhs_index_mismatch` at `lyx23_native.lyx:82`. To check on every save from inside LyX, see [the LyX plugin](./lyx-export/README.md#use-it-as-a-lyx-plugin-recommended).
+
+### Drive a document through the harness
+
+```bash
+python3 harness/sch.py structure lyx-export/fixtures/program/rename_kinds.lyx
+python3 harness/sch.py check     lyx-export/fixtures/program/rename_kinds.lyx   # {"ok": true, ...}
+```
+
+[`harness/README.md`](./harness/README.md) covers `edit`, `run`, `verify`, the repair tasks and how to run trials with a model.
+
+### Build and test the C++ library
+
+Needs CMake 3.25+, [Ninja](https://ninja-build.org), a C++20 compiler (GCC 11+, Clang 13+, MSVC 19.30+) and a full clone of [vcpkg](https://vcpkg.io) with `VCPKG_ROOT` set (a shallow clone cannot read the pinned baseline). The first configure builds the dependencies and takes several minutes.
+
+```bash
 cmake --preset=default
 cmake --build --preset=default
 ctest --preset=default
 ```
 
-That builds the header-only library, fetches dependencies (`mdspan`, `fmt`, `doctest`) via vcpkg, and runs the test suite. Optional: `-DTENSOR_KERNEL_BACKEND=eigen` for Eigen-backed kernels, `-DTENSOR_KERNEL_BACKEND=webgpu` for the WebGPU-via-Dawn adapter (requires `vcpkg install 'dawn[core,vulkan]'` and a system Vulkan / Metal / D3D12 driver); `-DTENSOR_BUILD_BENCH=ON` to build the cross-backend performance bench (see [`docs/reports/2026-05-11_backend-performance-comparison.md`](./docs/reports/2026-05-11_backend-performance-comparison.md) — the 2026-05-12 subsection has real numbers across all three backends on RTX 3090).
+CI builds and tests the `debug-werror` and `release-werror` presets the same way on Linux, macOS and Windows on every push; these three lines were not re-run for this README.
 
-## Status
+Options: `-DTENSOR_KERNEL_BACKEND=eigen` or `=webgpu` (WebGPU needs `vcpkg install 'dawn[core,vulkan]'` and a Vulkan, Metal or D3D12 driver); `-DTENSOR_BUILD_BENCH=ON` for the backend benchmark.
 
-| Phase                                 | Milestones                                                            | State          |
-| ------------------------------------- | --------------------------------------------------------------------- | -------------- |
-| **Phase 1 — `0.0.1-alpha`**           | M1 build · M2 core · M3 runtime broadcast · M4 `_tex` MVP · M5 fn/ref · M6 intro notebook · CI green | ✅ shipped     |
-| **Phase 1.5 — mop-up**                | M3 compile-time path (`LabelTag` + `TypedTensor`) ✅ · M4 `_tex` evaluator ✅ · `zero_grad` + `sgd_update` ✅ · mdspan polyfill restore ✅ · LyX export module + LyX plugin ✅ · perf bench framework + reference baseline ✅ · xeus-cling notebook CI ✅ · LyX export golden-file CI smoke ✅ | ✅ shipped |
-| **Phase 2 — autograd (ADR-0007)**     | MVP + activations + broadcast-aware backward + contraction + autograd-from-scratch & MLP-on-toy notebooks | ✅ shipped     |
-| **Phase 2.5 — `KernelBackend` port + Eigen adapter** ([ADR-0010](./docs/arc42/09-decisions/0010-refine-positioning-to-educational-first-production-capable.md)) | ADR-0011 port API ✅ · reference adapter ✅ · Eigen adapter ✅ · tutorial 08 ✅ · perf comparison report (with 2026-05-12 three-backend RTX 3090 measurements) ✅ | ✅ shipped     |
-| **Phase 3 — WebGPU (ADR-0006)**       | ADR-0012 design ✅ · ADR-0016 substrate refinement ✅ · `tensor::core::backend::webgpu` adapter ✅ · WGSL element-wise kernels (P3.M3) ✅ · GEMM kernel (P3.M4) ✅ · broadcast kernels (P3.M5) ✅ · tutorial 06 design walkthrough ✅ · **12 of 15 `KernelBackend` methods dispatching real GPU compute on RTX 3090** | ✅ functionally complete (3 methods delegate to reference, matching the Eigen adapter's scope) |
-| **Phase 4 — `0.1.0` public release**  | Full tutorial corpus (6 notebooks) ✅ · Jupyter Book TOC populated ✅ (Pages enable pending) · LyX export module + plugin ✅ · `CONTRIBUTING.md` + `CODE_OF_CONDUCT.md` ✅ · `CHANGELOG.md` ✅ · `docs/INDEX.md` project-grounded ✅ · release tag | **release-ready as of 2026-05-12**; maintainer-only steps remain |
+### Try the Python package
 
-Live plan: see [`docs/impl-plans/`](./docs/impl-plans/) (one dated file per phase).
+The notebooks in [`python/notebooks/`](./python/notebooks/) open in Colab and install the package from this repository on first run (3–5 minutes while the extension compiles): start with [`00_python-sdk-tour`](https://colab.research.google.com/github/uyuutosa/tensor/blob/main/python/notebooks/00_python-sdk-tour.ipynb). Locally: `pip install git+https://github.com/uyuutosa/tensor.git` (needs a C++20 compiler; not run for this README).
 
-## Documentation
+## How we work
 
-The bundled Jupyter Book is published from [`book/`](./book/) to GitHub Pages on every push to `develop` (see [`.github/workflows/deploy-book.yml`](./.github/workflows/deploy-book.yml)). The live site is at <https://uyuutosa.github.io/tensor/> — all C++ tutorials (`tutorials/`) plus all five Python notebooks (`python/notebooks/`) render with full output.
+1. Branch from `main` (`feature/…`, `fix/…`, `docs/…`); Conventional Commits.
+2. Open a pull request against `main`. CI runs the C++ tests on Linux, macOS and Windows, the LyX export and harness checks ([`lyx-export-ci.yml`](./.github/workflows/lyx-export-ci.yml)), the notebooks and the wheel builds.
+3. Merge with a merge commit. Each push to `main` redeploys [the project site](https://uyuutosa.github.io/tensor/).
 
-To build locally:
+[`CONTRIBUTING.md`](./CONTRIBUTING.md) has the full workflow and the pre-PR checklist; [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) the project norms.
 
-```bash
-bash book/stage.sh           # one-off — symlinks ../{tutorials,python,docs} into book/
-pip install 'jupyter-book>=0.15,<1'
-jupyter-book build book      # output under book/_build/html
-```
+## Documentation map
 
-The `stage.sh` step is what lets Sphinx (whose source root is `book/`) resolve the `_toc.yml` chapter paths that point at notebooks living one level up.
+| If you want to… | Read |
+| --- | --- |
+| write and run a document | [`lyx-export/README.md`](./lyx-export/README.md) |
+| run or extend the repair harness | [`harness/README.md`](./harness/README.md) |
+| see what each check guarantees and what it costs | the preprint *The Equation Is the Type* ([`paper/split/type/`](./paper/split/type/)) |
+| try the library in C++ or Python | [the C++ tutorial](./docs/user-manual/tutorials/cpp-named-axis-basics.md), [the Python tutorial](./docs/user-manual/tutorials/python-getting-started.md) |
+| choose a tensor type or a backend | [named tensor types](./docs/user-manual/how-to/named-tensor-types.md), [`set_backend`](./docs/user-manual/how-to/use-set-backend.md) |
+| read the design and the decisions | [`docs/INDEX.md`](./docs/INDEX.md), [the ADR index](./docs/arc42/09-decisions/) |
+| know what changed and when | [`CHANGELOG.md`](./CHANGELOG.md) |
 
-## Where to read next
+## Current state and open work
 
-Quick pointers into the documentation tree, indexed by what you're trying to do:
+Works today: the compile-time checks of `tex::ct` with index heights; `--program` with data, iterations, records, checked renames, a built-in Kronecker delta and independent indices run in threads; the eight case-study papers in [`paper/v3/cases/`](./paper/v3/cases/); the harness with 39 repair tasks and 424 graded trials of Claude Haiku 5.5 and Sonnet 5.5 ([results](./harness/README.md#let-a-model-repair-a-task)).
 
-| If you want to…                                                          | Read                                                                                                  |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| **Try it in Python** in 10 minutes                                        | [`docs/user-manual/tutorials/python-getting-started.md`](./docs/user-manual/tutorials/python-getting-started.md) |
-| **Try it in C++** in 15 minutes                                           | [`docs/user-manual/tutorials/cpp-named-axis-basics.md`](./docs/user-manual/tutorials/cpp-named-axis-basics.md) |
-| **Pick a tensor type** (Tensor / DynamicTensor / TypedTensor)             | [`docs/user-manual/how-to/named-tensor-types.md`](./docs/user-manual/how-to/named-tensor-types.md)     |
-| **Understand named axes**, why this matters                                | [`docs/user-manual/explanation/why-named-axes.md`](./docs/user-manual/explanation/why-named-axes.md)     |
-| **See the full public C++ surface**                                        | [`docs/user-manual/reference/cpp-namespace-overview.md`](./docs/user-manual/reference/cpp-namespace-overview.md) |
-| **See the full public Python surface**                                     | [`docs/user-manual/reference/python-package-overview.md`](./docs/user-manual/reference/python-package-overview.md) |
-| **Pick which backend** (reference / Eigen / WebGPU)                        | [`docs/user-manual/how-to/use-set-backend.md`](./docs/user-manual/how-to/use-set-backend.md)         |
-| **Read the design** (architecture, ADRs, detailed-design)                  | [`docs/INDEX.md`](./docs/INDEX.md)                                                                  |
-| **Contribute code or docs**                                                 | [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                                              |
+Open:
 
-## Contributing
+- **Harness:** Opus on the new tasks, more trials per cell, a task statement that says whether a constant may be fitted to the oracle, and oracles for the remaining case studies ([`harness/README.md` § Not yet](./harness/README.md#not-yet)). `sch.py run` is not isolated: run untrusted candidates in a container.
+- **Release:** version 0.2.0 is merged but not tagged; a tag publishes wheels to PyPI and waits on the trusted-publisher setup.
+- **Documentation:** the user manual and the tutorials describe the library up to 0.2.0 and do not yet cover `--program` or the harness.
+- Risks and technical debt are tracked in [arc42 §11](./docs/arc42/11-risks/).
 
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the contributor workflow (Git Flow, Conventional Commits, Hexagonal discipline checklist, the pre-PR checklist + Diátaxis decision tree, and the Python-notebook output gate) and [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) for project norms.
+## Cite, get help, licence
 
-## What changed when
+The preprints (Zenodo):
 
-See [`CHANGELOG.md`](./CHANGELOG.md) for a phase-by-phase rundown of what landed in each logical alpha.
+- *The Equation Is the Type: Compile-Time Checking of Named-Tensor Equations Written in LaTeX* — [10.5281/zenodo.24786239](https://doi.org/10.5281/zenodo.24786239)
+- *Documents as Programs: Running the Method Section of a Paper with Index-Checked Equations* — [10.5281/zenodo.24786242](https://doi.org/10.5281/zenodo.24786242)
+- *Eight Papers That Run: Case Studies of Index-Checked Scientific Documents* — [10.5281/zenodo.24786244](https://doi.org/10.5281/zenodo.24786244)
 
-## Architecture docs
+The combined version 3 is [10.5281/zenodo.24762562](https://doi.org/10.5281/zenodo.24762562). To cite the software, use [`CITATION.cff`](./CITATION.cff).
 
-This repository ships with the [pentaglyph-docs](https://github.com/uyuutosa/pentaglyph-docs)
-scaffold (arc42 + C4 + MADR + Diátaxis + TiSDD bound by one workflow).
+Questions and bug reports: [GitHub issues](https://github.com/uyuutosa/tensor/issues). Maintainer: uyuutosa.
 
-- Documentation root: [`docs/`](./docs/)
-- Entry point for humans: [`docs/INDEX.md`](./docs/INDEX.md)
-- Entry point for AI agents: [`docs/AI_INSTRUCTIONS.md`](./docs/AI_INSTRUCTIONS.md)
-- "What to write where": [`docs/WORKFLOW.md`](./docs/WORKFLOW.md)
-- Upstream kit (vendored as a git subtree): [`libs/pentaglyph-docs/`](./libs/pentaglyph-docs/)
-
-To pull future upstream updates:
-
-```bash
-git subtree pull --prefix=libs/pentaglyph-docs \
-  https://github.com/uyuutosa/pentaglyph-docs.git main --squash
-```
-
-## Citing
-
-This project aspires to canonical-reference-quality documentation and design for differentiable named-axis tensor computation in modern C++ ([ADR-0015](./docs/arc42/09-decisions/0015-aspire-to-canonical-reference-quality-not-self-anoint.md)). If you build on it, please cite via [`CITATION.cff`](./CITATION.cff). The ADR sequence under [`docs/arc42/09-decisions/`](./docs/arc42/09-decisions/) is the project's bibliography — individual decisions can be cited as well-defined design choices with rationale. *Whether the work earns canonical-reference status is determined by external adoption, not by self-declaration; the three disciplines aim to make the work ready when (and if) such adoption happens.*
-
-## License
-
-MIT.
+Licence: MIT ([`LICENSE`](./LICENSE)). The narration of the demo videos is credited on [the video page](./book/videos.md#credits).

@@ -9,10 +9,12 @@ The sequence below reads bottom-up if you want the project's narrative arc; top-
 ## [Unreleased]
 
 ### Changed
+- **The README describes the repository as it is (2026-12-06).** It led with the positioning of May 2026 and a phase table that ended at 0.1.0, and named none of the work since: equations checked as types, documents run as programs, the repair harness, the preprints. It now follows the repository's README layout (what it is and what is out of scope, a map of the directories, quick starts that were run, open work, how to cite). The phase-by-phase history it carried moved to *Phase history* at the end of this file.
 - **A number in an equation with more than six decimal places is a compile-time error (`tex::ct`).** Numbers are stored as an integer times 10^6, and the digits after the sixth decimal place were dropped without a word: the equilibrium documents wrote `0.0833333` and computed with `0.083333` (λ off by 3.6e-6 relative from what the formula says). A nonzero digit beyond the sixth place is now `error::number_more_precise_than_kept` (harness code `number_more_precise_than_kept`); trailing zeros are allowed. The four equilibrium documents (and their `.tex` copies and `reference.py`) now write `0.083333`, the value they computed, so every result is unchanged. Initial values (`h \leftarrow 0.1308996938995747`) were never affected.
 - **A use with the declared indices in another order is refused (`--program`).** With `A_{l,j}` declared, `A_{j,l}` was matched by name and computed `A` itself, while ordinary notation reads a transpose; nothing reported the difference. It is now an error at its line (harness code `RENAME_ORDER`) that says to write the declared order, or to give a transpose its own indices (`B_{j,l} = A_{l,j}`). No document in `fixtures/program/` or `paper/v3/cases/` used the form. `--implicit-renames` keeps the old reading. The four index-order edits move from `excluded` into the repair tasks (25 tasks); all four are refused at the edited formula.
 
 ### Added
+- **Demo videos on the project site (`book/videos.md`).** Eleven narrated recordings of LyX documents checked and run on save (seven subjects; four also in English) play on https://uyuutosa.github.io/tensor/videos.html, and the README shows them as a gallery. The mp4 files are attached to the `demo-videos` release rather than committed; `deploy-book.yml` copies them next to the page and fails when a file the page names is missing. The posters are in `book/videos/`.
 - **Trials after the answer leaks were removed (`harness/tasks/results/rerun_2026-12-05.json`).** 424 trials through the Agent SDK on the tasks the first trials failed: Haiku 5.5 five times on 11 tasks, Sonnet 5.5 three times on 9, in B, C, E, F and, where a base has `prose_cuts`, G and H. Haiku passes 1/55 in B, 43/55 in C, 13/55 in E, 55/55 in F, 4/30 in G and 19/30 in H; Sonnet 9/27, 22/27, 15/27, 24/27, 6/18 and 15/18. The oracle accounts for most of the repairs; the document's lead over the program without the oracle came largely from prose that stated the answer, and disappears in G except on one task.
 - **Repair tasks that knowledge does not solve, and the first trials.** Six tasks change one constant of a document to a plausible value (`category: constant`: the minor radius of the equilibrium in two places, its source weights, its regularisation, the charge factor of Kerr–Newman, the iris learning rate) and three put two errors in one document, one the checks find and one only the oracle finds (`category: two`); 39 tasks in all. `probe` on 2026-12-05: the constants are found only by the oracle in all three forms. First trials through the Agent SDK, one per cell (`harness/tasks/results/pilot_2026-12-05.json`): Opus 5.5 and Sonnet 5.5 repair 7 of the first tasks in nearly every condition; Haiku 5.5 on all 39 passes 29/38 in B, 36/38 in C, 32/39 in E and 39/39 in F, failing where a number is wrong and the oracle is absent. The document's prose stated the right source weights, and TASK.md the oscillator's step, which made two tasks solvable without the oracle.
 - **`loop.py --model agent:MODEL`: trials through the Claude Agent SDK.** The SDK (through agentic-fabric's `claude-sdk` adapter) runs the tool loop with the Claude Code CLI's sign-in, so a trial needs no API key. The model is offered only the harness's tools (no built-in tools, no machine settings, no MCP servers but the harness's); the offered tools are recorded and checked. On 2026-12-05 Claude Opus 5.5 repaired `rename-typo` in condition E in 6 tool calls.
@@ -235,6 +237,48 @@ All entries previously under `[Unreleased]` (PRs #1 through #90, in reverse-chro
 ### Fixed
 
 - CI green-up: vcpkg manifest baseline, full-clone vcpkg bootstrap, `-Wno-unused-result` on tests, `mdspan` polyfill deferred (later restored in PR #30).
+
+---
+
+## Phase history (moved from the README on 2026-12-06)
+
+Until 2026-12-06 the README carried the phase-by-phase state of the 2026 rewrite. It no longer describes the repository as it is, so it is kept here as written then (last edited for 0.2.0, 2026-05-14).
+
+The positioning statement that opened the README:
+
+> **Header-only C++20/23 library for differentiable named-axis tensor algebra — educational-first, production-capable via backend adapters. Documented and designed to canonical-reference quality.**
+> Three disciplines per [ADR-0015](./docs/arc42/09-decisions/0015-aspire-to-canonical-reference-quality-not-self-anoint.md) (superseding [ADR-0013](./docs/arc42/09-decisions/0013-reframe-as-canonical-reference-for-named-tensor-computation.md)): **bibliography** (every public name traces to a paper or ADR), **ubiquitous language** (one name per concept across code / ADR / glossary), **reproducibility** (clean clone → build + bench + notebook in under 30 minutes). Production users adopt **as-is**: no ABI stability guarantee, no commitment to operator-coverage parity with [Eigen](https://eigen.tuxfamily.org/) / [xtensor](https://github.com/xtensor-stack/xtensor) / [libtorch](https://pytorch.org/) / [Kokkos](https://kokkos.org/), no formal support. The Domain is intentionally small and readable; speed comes from swappable `KernelBackend` adapters.
+
+What the rewrite shipped, by phase:
+
+`tensor` revives a 2016 personal C++ template library around an unusual idea: tensors that carry **axis labels** (`a_i`, `b_j`) and operate on each other through Einstein-style broadcasting (`a_i + b_j → c_{ij}`). The 2026 rewrite ships:
+
+- **`_tex` user-defined literal** — write tensor expressions as LaTeX (`R"(c_{ij} = a_i b_j)"_tex`); the slogan is *the formula is the program*. (Phase 1 MVP shipped.)
+- **Compile-time checked equations (`tensor::tex::ct`)** — `R"(c_{ik} = \sum_{j} a_{ij} b_{jk})"_tex(bind<"a">(a), bind<"b">(b))` is parsed and index-checked by the C++ compiler: a sum over an absent index, a free index missing from the left-hand side, or a subscript that differs from the bound `TypedTensor`'s labels does not compile, and the result type is inferred from the left-hand side. Header [`include/tensor/tex/static.hpp`](./include/tensor/tex/static.hpp); rejected programs in [`tests/compile_fail/`](./tests/compile_fail/); paper in [`paper/v2/`](./paper/v2/).
+- **Hybrid named-axis API** — runtime axis labels by default, NTTP compile-time labels via the `_ax` UDL when the user wants the compiler to catch mismatches. (Runtime path shipped; compile-time path on the Phase 1.5 follow-up backlog.)
+- **Tape-based reverse-mode autograd** typed against named-axis tensors: element-wise + - *, activations (exp / log / relu / neg), broadcast-aware backward, named-axis contraction (`dot`), finite-difference gradient checker. (Phase 2 shipped.)
+- **Swappable kernel backends** via the `KernelBackend` port (ADR-0009 + ADR-0010 + ADR-0011): three concrete adapters — reference CPU ✅, Eigen ✅ (Phase 2.5), **WebGPU via Dawn ✅** (Phase 3 — 12 of the 15 `KernelBackend` methods dispatch real GPU compute on `float` on RTX 3090 per [ADR-0006](./docs/arc42/09-decisions/0006-adopt-webgpu-as-gpu-backend.md) / [ADR-0012](./docs/arc42/09-decisions/0012-webgpu-adapter-implementation-design.md) / [ADR-0016](./docs/arc42/09-decisions/0016-substrate-refinement-drop-gpu-cpp-talk-to-dawn-directly.md); the remaining three — `reduce_sum`, `unbroadcast`, non-simple-GEMM `contract` — delegate to reference, matching the Eigen adapter's scope). Domain code is backend-agnostic; swapping is one CMake variable.
+- **Bundled xeus-cling / xeus-cpp Jupyter tutorials** — `00_intro` (named-axis fundamentals from the 2016 post), `05_autograd-from-scratch` (autograd primitive-by-primitive), `06_webgpu-acceleration` (design walkthrough), `07_mlp-on-toy` (small model trained on toy data), `08_swappable-backends` (Hexagonal payoff: reference vs Eigen) — all shipped.
+
+The pointer to the goals and the ADR sequence at that time:
+
+See [`docs/arc42/01-introduction-and-goals/overview.md`](./docs/arc42/01-introduction-and-goals/overview.md) for goals and [`docs/arc42/09-decisions/`](./docs/arc42/09-decisions/) for the **seventeen** foundational ADRs (ADR-0014 captures the external-substrate strategy from the [2026-05-11 research](./docs/reports/2026-05-11_external-substrate-research.md); ADR-0015 reframes ADR-0013's positioning from "is canonical reference" to "aspires to canonical-reference quality" — the discipline stays, the claim becomes honest; ADR-0016 refines ADR-0014 §Decision Outcome point 2 — drop the gpu.cpp wrapper layer and talk to Dawn directly via `webgpu_cpp.h`; ADR-0017 splits the ADR-0015 §Compliance reproducibility envelope into build+test+bench and notebook audit halves after the [2026-05-12 adversarial self-review](./docs/reports/2026-05-12_landscape-recheck-and-adversarial-review.md) caught that the original "30-minute" wording overpromised on the notebook dimension).
+
+The HuggingFace Space note:
+
+For a zero-click Gradio demo of the `tensor.tex` evaluator + named-axis broadcast + autograd, see [`huggingface/space/`](./huggingface/space) — the source for the HuggingFace Space deployed at `huggingface.co/spaces/<maintainer>/tensor-named-axis-demo` (link will be added here once the Space is published; the directory is build-ready today).
+
+### Phase status (as of 2026-05-14)
+
+| Phase                                 | Milestones                                                            | State          |
+| ------------------------------------- | --------------------------------------------------------------------- | -------------- |
+| **Phase 1 — `0.0.1-alpha`**           | M1 build · M2 core · M3 runtime broadcast · M4 `_tex` MVP · M5 fn/ref · M6 intro notebook · CI green | ✅ shipped     |
+| **Phase 1.5 — mop-up**                | M3 compile-time path (`LabelTag` + `TypedTensor`) ✅ · M4 `_tex` evaluator ✅ · `zero_grad` + `sgd_update` ✅ · mdspan polyfill restore ✅ · LyX export module + LyX plugin ✅ · perf bench framework + reference baseline ✅ · xeus-cling notebook CI ✅ · LyX export golden-file CI smoke ✅ | ✅ shipped |
+| **Phase 2 — autograd (ADR-0007)**     | MVP + activations + broadcast-aware backward + contraction + autograd-from-scratch & MLP-on-toy notebooks | ✅ shipped     |
+| **Phase 2.5 — `KernelBackend` port + Eigen adapter** ([ADR-0010](./docs/arc42/09-decisions/0010-refine-positioning-to-educational-first-production-capable.md)) | ADR-0011 port API ✅ · reference adapter ✅ · Eigen adapter ✅ · tutorial 08 ✅ · perf comparison report (with 2026-05-12 three-backend RTX 3090 measurements) ✅ | ✅ shipped     |
+| **Phase 3 — WebGPU (ADR-0006)**       | ADR-0012 design ✅ · ADR-0016 substrate refinement ✅ · `tensor::core::backend::webgpu` adapter ✅ · WGSL element-wise kernels (P3.M3) ✅ · GEMM kernel (P3.M4) ✅ · broadcast kernels (P3.M5) ✅ · tutorial 06 design walkthrough ✅ · **12 of 15 `KernelBackend` methods dispatching real GPU compute on RTX 3090** | ✅ functionally complete (3 methods delegate to reference, matching the Eigen adapter's scope) |
+| **Phase 4 — `0.1.0` public release**  | Full tutorial corpus (6 notebooks) ✅ · Jupyter Book TOC populated ✅ (Pages enable pending) · LyX export module + plugin ✅ · `CONTRIBUTING.md` + `CODE_OF_CONDUCT.md` ✅ · `CHANGELOG.md` ✅ · `docs/INDEX.md` project-grounded ✅ · release tag | **release-ready as of 2026-05-12**; maintainer-only steps remain |
+
 
 ---
 
